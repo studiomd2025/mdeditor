@@ -1,0 +1,215 @@
+export const VERTEX_SHADER_SOURCE = `#version 300 es
+in vec2 a_position;
+in vec2 a_texCoord;
+
+out vec2 v_texCoord;
+
+void main() {
+  gl_Position = vec4(a_position, 0.0, 1.0);
+  v_texCoord = a_texCoord;
+}
+`;
+
+export const FRAGMENT_SHADER_SOURCE = `#version 300 es
+precision highp float;
+
+uniform sampler2D u_image;
+uniform vec2 u_resolution;
+uniform vec2 u_texelSize;
+
+// Core grading uniforms (normalized)
+uniform float u_exposure;         // EV stops, e.g. -1.6 .. +1.6
+uniform float u_contrast;         // -0.6 .. +0.6
+uniform float u_saturation;       // -1.0 .. +1.0
+uniform float u_warmth;           // -0.4 .. +0.4
+uniform float u_tint;             // -0.4 .. +0.4
+uniform float u_softness;         // 0.0 .. 1.0
+uniform float u_grain;            // 0.0 .. 1.0
+uniform float u_highlightRolloff; // 0.0 .. 1.0
+uniform float u_chromaTame;       // 0.0 .. 1.0
+uniform float u_blackAnchor;      // -0.5 .. +0.5
+
+// Comparison controls
+uniform float u_bypass;           // 1.0 = original, 0.0 = graded
+uniform float u_splitX;           // 0.0..1.0 split line (<= 0.0 disables split)
+uniform float u_grainSeed;        // static or subtle seed
+
+in vec2 v_texCoord;
+out vec4 outColor;
+
+const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
+
+float getLuma(vec3 c) {
+  return dot(c, LUMA_WEIGHTS);
+}
+
+// Fast, artifact-free 2D hash for fine film grain
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+// Triangular-distributed noise (-1.0 to +1.0) looks much more like film grain than uniform noise
+vec3 filmNoise(vec2 pixelCoord, float seed) {
+  vec2 p = pixelCoord + vec2(seed * 17.3, seed * 31.7);
+  float r1 = hash12(p) - hash12(p + vec2(13.7, 7.9));
+  float r2 = hash12(p + vec2(3.1, 5.7)) - hash12(p + vec2(19.3, 2.3));
+  float r3 = hash12(p + vec2(7.3, 11.1)) - hash12(p + vec2(23.9, 17.1));
+  // Mostly luminance grain with subtle organic color micro-variation
+  float mono = r1;
+  return mix(vec3(mono), vec3(r1, r2, r3), 0.22);
+}
+
+// Resolution-aware 9-tap Gaussian micro-softening to tame harsh AI sharpening/aliasing
+vec3 sampleSoftened(vec2 uv, float softness) {
+  vec3 center = texture(u_image, uv).rgb;
+  if (softness <= 0.001) {
+    return center;
+  }
+
+  // Scale kernel subtly with image size so 4K and mobile previews feel consistent
+  float minDim = min(u_resolution.x, u_resolution.y);
+  float scale = clamp(minDim / 900.0, 0.85, 2.4);
+  vec2 stepUv = u_texelSize * (0.55 + softness * 1.45) * scale;
+
+  vec3 s0 = texture(u_image, uv + vec2(-stepUv.x, -stepUv.y)).rgb;
+  vec3 s1 = texture(u_image, uv + vec2(0.0,       -stepUv.y)).rgb;
+  vec3 s2 = texture(u_image, uv + vec2( stepUv.x, -stepUv.y)).rgb;
+  vec3 s3 = texture(u_image, uv + vec2(-stepUv.x,  0.0     )).rgb;
+  vec3 s5 = texture(u_image, uv + vec2( stepUv.x,  0.0     )).rgb;
+  vec3 s6 = texture(u_image, uv + vec2(-stepUv.x,  stepUv.y)).rgb;
+  vec3 s7 = texture(u_image, uv + vec2(0.0,        stepUv.y)).rgb;
+  vec3 s8 = texture(u_image, uv + vec2( stepUv.x,  stepUv.y)).rgb;
+
+  vec3 blurred =
+    center * 0.24 +
+    (s1 + s3 + s5 + s7) * 0.12 +
+    (s0 + s2 + s6 + s8) * 0.07;
+
+  // Edge-aware blend: preserves strong structural silhouettes while gently diffusing high-frequency AI harshness
+  float localDiff = length(center - blurred);
+  float edgeGuard = 1.0 - smoothstep(0.04, 0.26, localDiff) * 0.35;
+  return mix(center, blurred, softness * 0.82 * edgeGuard);
+}
+
+vec3 applyWhiteBalance(vec3 c, float warmth, float tint) {
+  // Subtle LMS-inspired channel balance keeping overall brightness neutral
+  vec3 wb = vec3(
+    1.0 + warmth * 0.22 + tint * 0.10,
+    1.0 - tint * 0.16,
+    1.0 - warmth * 0.24 + tint * 0.10
+  );
+  return clamp(c * wb, 0.0, 4.0);
+}
+
+vec3 applyHighlightRolloff(vec3 c, float amount) {
+  if (amount <= 0.001) return c;
+  float luma = getLuma(c);
+  float knee = 0.56;
+  if (luma <= knee) return c;
+
+  float excess = luma - knee;
+  // Soft rational shoulder compression
+  float strength = amount * 2.2;
+  float compressedLuma = knee + excess / (1.0 + excess * strength);
+  float ratio = compressedLuma / max(luma, 0.0001);
+  // Preserve slight color warmth/coolness without gray muddy highlights
+  vec3 rolled = c * mix(1.0, ratio, 0.92);
+  return clamp(rolled, 0.0, 1.0);
+}
+
+vec3 applyBlackAnchor(vec3 c, float anchor) {
+  if (abs(anchor) <= 0.001) return c;
+  float luma = getLuma(c);
+  if (anchor > 0.0) {
+    // Solid blacks without crushing midtones
+    float toeMask = 1.0 - smoothstep(0.0, 0.32, luma);
+    float pull = anchor * 0.16 * toeMask;
+    return max(vec3(0.0), c - vec3(pull * (0.4 + 0.6 * (1.0 - luma))));
+  } else {
+    // Optional gentle shadow lift
+    float lift = -anchor * 0.10;
+    return c + lift * (1.0 - c) * (1.0 - smoothstep(0.0, 0.45, luma));
+  }
+}
+
+vec3 applyContrast(vec3 c, float contrast) {
+  if (abs(contrast) <= 0.001) return c;
+  // Smooth S-curve around 0.48 photographic pivot
+  float pivot = 0.48;
+  float factor = 1.0 + contrast;
+  vec3 linear = (c - pivot) * factor + pivot;
+  // Soften extremes slightly so contrast never hard-clips abruptly
+  vec3 sCurve = c - 0.08 * contrast * sin(c * 6.2831853);
+  return clamp(mix(linear, sCurve, 0.25), 0.0, 1.5);
+}
+
+vec3 applyChromaControl(vec3 c, float saturation, float chromaTame) {
+  float luma = getLuma(c);
+  vec3 gray = vec3(luma);
+  vec3 diff = c - gray;
+
+  // Chroma taming: selectively reels in hyper-saturated synthetic AI primaries
+  if (chromaTame > 0.001) {
+    float maxC = max(c.r, max(c.g, c.b));
+    float minC = min(c.r, min(c.g, c.b));
+    float chroma = maxC - minC;
+    float tameFactor = 1.0 - chromaTame * 0.48 * smoothstep(0.18, 0.72, chroma);
+    diff *= tameFactor;
+  }
+
+  // Natural vibrance-weighted saturation: protects already-vivid tones when boosting
+  float currentSat = length(diff);
+  float boostScale = saturation > 0.0
+    ? (1.0 + saturation * (1.0 - smoothstep(0.15, 0.65, currentSat) * 0.42))
+    : (1.0 + saturation);
+
+  return clamp(gray + diff * max(0.0, boostScale), 0.0, 1.0);
+}
+
+void main() {
+  vec4 originalSample = texture(u_image, v_texCoord);
+  vec3 orig = originalSample.rgb;
+
+  // Split wipe or hold-to-compare bypass
+  bool showOriginal = (u_bypass > 0.5) || (u_splitX > 0.001 && v_texCoord.x < u_splitX);
+  if (showOriginal) {
+    outColor = vec4(orig, originalSample.a);
+    return;
+  }
+
+  // 1. Micro-softening (optical / de-synthetic edge taming)
+  vec3 col = sampleSoftened(v_texCoord, u_softness);
+
+  // 2. Exposure in photographic stops
+  col *= exp2(u_exposure);
+
+  // 3. White balance (Warmth & Tint)
+  col = applyWhiteBalance(col, u_warmth, u_tint);
+
+  // 4. Highlight roll-off before contrast punch
+  col = applyHighlightRolloff(col, u_highlightRolloff);
+
+  // 5. Balanced filmic contrast
+  col = applyContrast(col, u_contrast);
+
+  // 6. Solid black anchor
+  col = applyBlackAnchor(col, u_blackAnchor);
+
+  // 7. Saturation & synthetic chroma taming
+  col = applyChromaControl(col, u_saturation, u_chromaTame);
+
+  // 8. Fine luminance-weighted film grain
+  if (u_grain > 0.001) {
+    float luma = getLuma(col);
+    float midtoneWeight = 4.0 * luma * (1.0 - luma);
+    float weight = 0.25 + 0.75 * clamp(midtoneWeight, 0.0, 1.0);
+    vec2 grainPixel = floor(v_texCoord * u_resolution * 0.85);
+    vec3 noise = filmNoise(grainPixel, u_grainSeed);
+    col = clamp(col + noise * (u_grain * 0.095) * weight, 0.0, 1.0);
+  }
+
+  outColor = vec4(clamp(col, 0.0, 1.0), originalSample.a);
+}
+`;

@@ -1,0 +1,101 @@
+import { EditAdjustments, Preset } from '../types/editor';
+
+export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
+  exposure: 0,
+  contrast: 0,
+  saturation: 0,
+  warmth: 0,
+  tint: 0,
+  softness: 0,
+  grain: 0,
+  highlightRolloff: 0,
+  chromaTame: 0,
+  blackAnchor: 0,
+};
+
+export const BUILT_IN_PRESETS: Preset[] = [
+  {
+    id: '1990s-hd-look',
+    name: '1990s HD Look',
+    description:
+      'Clean neutral-cool balance, solid blacks, balanced contrast, vivid natural punch, soft highlight roll-off, and fine grain.',
+    category: 'built-in',
+    adjustments: {
+      exposure: 4,
+      contrast: 18,
+      saturation: 14,
+      warmth: -10,
+      tint: -3,
+      softness: 12,
+      grain: 18,
+      highlightRolloff: 48,
+      chromaTame: 14,
+      blackAnchor: 16,
+    },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'grounded-desynthetic',
+    name: 'Grounded / De-Synthetic',
+    description:
+      'Tames overly sharp AI edges with micro-softening, organic grain, gentle highlight roll-off, and natural chroma control.',
+    category: 'built-in',
+    adjustments: {
+      exposure: -2,
+      contrast: 6,
+      saturation: -12,
+      warmth: 4,
+      tint: 2,
+      softness: 34,
+      grain: 28,
+      highlightRolloff: 62,
+      chromaTame: 48,
+      blackAnchor: 8,
+    },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: '90s-hd-grounded',
+    name: '90s HD + Grounded',
+    description:
+      'Combines crisp 1990s motion-picture color punch and solid blacks with AI edge-softening and highlight compression.',
+    category: 'built-in',
+    adjustments: {
+      exposure: 2,
+      contrast: 14,
+      saturation: 4,
+      warmth: -8,
+      tint: -2,
+      softness: 28,
+      grain: 26,
+      highlightRolloff: 64,
+      chromaTame: 38,
+      blackAnchor: 15,
+    },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'clean-broadcast-94',
+    name: 'Broadcast ’94',
+    description:
+      'Cool studio clarity, crisp contrast, subtle highlight bloom protection, and ultra-fine 35mm texture.',
+    category: 'built-in',
+    adjustments: {
+      exposure: 6,
+      contrast: 22,
+      saturation: 8,
+      warmth: -16,
+      tint: -5,
+      softness: 16,
+      grain: 14,
+      highlightRolloff: 42,
+      chromaTame: 18,
+      blackAnchor: 20,
+    },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+];

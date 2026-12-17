@@ -1,0 +1,58 @@
+export interface EditAdjustments {
+  /** Exposure in UI units: -100 to +100 */
+  exposure: number;
+  /** Contrast in UI units: -100 to +100 */
+  contrast: number;
+  /** Saturation in UI units: -100 to +100 */
+  saturation: number;
+  /** White balance temperature (cool <-> warm): -100 to +100 */
+  warmth: number;
+  /** White balance tint (green <-> magenta): -100 to +100 */
+  tint: number;
+  /** Micro-softening / AI edge taming: 0 to 100 */
+  softness: number;
+  /** Fine film grain overlay: 0 to 100 */
+  grain: number;
+  /** Soft highlight roll-off compression: 0 to 100 */
+  highlightRolloff: number;
+  /** Tames hyper-saturated synthetic AI chromas: 0 to 100 */
+  chromaTame: number;
+  /** Solid black anchor (0 = neutral, + = deeper solid blacks, - = slight lift): -50 to +50 */
+  blackAnchor: number;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  description: string;
+  category: 'built-in' | 'custom';
+  adjustments: EditAdjustments;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedSessionState {
+  activePresetId: string | null;
+  adjustments: EditAdjustments;
+  updatedAt: string;
+}
+
+export interface ExportOptions {
+  format: 'image/jpeg' | 'image/png';
+  quality: number; // 0.1 to 1.0 for JPEG
+  scale: 1 | 0.75 | 0.5;
+}
+
+export interface ImageMetadata {
+  name: string;
+  width: number;
+  height: number;
+  source: 'upload' | 'sample';
+}
+
+export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
+
+export interface CloudUser {
+  id: string;
+  email: string;
+}
