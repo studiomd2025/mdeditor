@@ -28,6 +28,7 @@ export function App() {
     importPresetsJson,
     requestCloudSignIn,
     logoutCloud,
+    syncFromCloud,
   } = usePhotoEditor();
 
   const [sampleIndex, setSampleIndex] = useState(0);
@@ -211,6 +212,9 @@ export function App() {
         onImportJson={importPresetsJson}
         onRequestSignIn={requestCloudSignIn}
         onSignOut={logoutCloud}
+        onSyncNow={async () => {
+          if (cloudUser) await syncFromCloud(cloudUser);
+        }}
       />
     </div>
   );

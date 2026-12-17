@@ -250,6 +250,15 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             onChange={(v) => onUpdateAdjustment('blackAnchor', v)}
             onReset={() => onUpdateAdjustment('blackAnchor', 0)}
           />
+          <SliderControl
+            label="Chromatic Aberration"
+            hint="90s lens edge fringe"
+            value={adjustments.chromaticAberration}
+            min={0}
+            max={100}
+            onChange={(v) => onUpdateAdjustment('chromaticAberration', v)}
+            onReset={() => onUpdateAdjustment('chromaticAberration', 0)}
+          />
         </section>
       </div>
     </aside>

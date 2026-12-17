@@ -45,6 +45,7 @@ export function usePhotoEditor() {
 
   const cloudAvailable = isCloudSyncConfigured();
   const sessionSyncTimerRef = useRef<number | null>(null);
+  const hasPendingLocalEditRef = useRef(false);
 
   const allPresets = useMemo(
     () => [...BUILT_IN_PRESETS, ...customPresets],
@@ -57,8 +58,10 @@ export function usePhotoEditor() {
     );
   }, [adjustments]);
 
-  // Persist local session & debounce optional cloud state sync
+  // Persist local session & debounce optional cloud state sync ONLY after real user edits
   useEffect(() => {
+    if (!hasPendingLocalEditRef.current) return;
+
     const session: SavedSessionState = {
       activePresetId,
       adjustments,
@@ -74,11 +77,14 @@ export function usePhotoEditor() {
         try {
           setSyncStatus('syncing');
           await upsertCloudSession(cloudUser.id, session);
+          hasPendingLocalEditRef.current = false;
           setSyncStatus('synced');
         } catch {
           setSyncStatus('error');
         }
-      }, 750);
+      }, 650);
+    } else {
+      hasPendingLocalEditRef.current = false;
     }
 
     return () => {
@@ -118,9 +124,11 @@ export function usePhotoEditor() {
         const localSession = loadLocalSession();
         const remoteTime = new Date(remoteSession.updatedAt).getTime();
         const localTime = localSession ? new Date(localSession.updatedAt).getTime() : 0;
-        if (remoteTime > localTime) {
+        if (!localSession || remoteTime > localTime) {
+          hasPendingLocalEditRef.current = false;
           setAdjustments(remoteSession.adjustments);
           setActivePresetId(remoteSession.activePresetId);
+          saveLocalSession(remoteSession);
         }
       }
 
@@ -160,7 +168,24 @@ export function usePhotoEditor() {
     };
   }, [cloudAvailable, syncFromCloud]);
 
+  // Re-sync when switching back to this tab on mobile or desktop
+  useEffect(() => {
+    if (!cloudUser) return;
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromCloud(cloudUser);
+      }
+    };
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [cloudUser, syncFromCloud]);
+
   const updateAdjustment = useCallback((key: keyof EditAdjustments, value: number) => {
+    hasPendingLocalEditRef.current = true;
     setActivePresetId(null);
     setAdjustments((prev) => ({
       ...prev,
@@ -169,11 +194,13 @@ export function usePhotoEditor() {
   }, []);
 
   const applyPreset = useCallback((preset: Preset) => {
+    hasPendingLocalEditRef.current = true;
     setActivePresetId(preset.id);
     setAdjustments({ ...preset.adjustments });
   }, []);
 
   const resetAll = useCallback(() => {
+    hasPendingLocalEditRef.current = true;
     setActivePresetId(null);
     setAdjustments({ ...DEFAULT_ADJUSTMENTS });
   }, []);
@@ -241,9 +268,11 @@ export function usePhotoEditor() {
       const { presets, session } = parseImportBundle(rawJson);
       setCustomPresets((prev) => mergePresetLists(prev, presets));
       if (session) {
+        hasPendingLocalEditRef.current = true;
         setAdjustments(session.adjustments);
         setActivePresetId(session.activePresetId);
       } else if (presets.length === 1) {
+        hasPendingLocalEditRef.current = true;
         setAdjustments(presets[0].adjustments);
         setActivePresetId(presets[0].id);
       }

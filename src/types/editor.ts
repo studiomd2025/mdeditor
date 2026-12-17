@@ -19,6 +19,8 @@ export interface EditAdjustments {
   chromaTame: number;
   /** Solid black anchor (0 = neutral, + = deeper solid blacks, - = slight lift): -50 to +50 */
   blackAnchor: number;
+  /** Subtle 90s optical lens lateral chromatic aberration: 0 to 100 */
+  chromaticAberration: number;
 }
 
 export interface Preset {

@@ -11,6 +11,7 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   highlightRolloff: 0,
   chromaTame: 0,
   blackAnchor: 0,
+  chromaticAberration: 0,
 };
 
 export const BUILT_IN_PRESETS: Preset[] = [
@@ -31,6 +32,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
       highlightRolloff: 48,
       chromaTame: 14,
       blackAnchor: 16,
+      chromaticAberration: 14,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -52,6 +54,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
       highlightRolloff: 62,
       chromaTame: 48,
       blackAnchor: 8,
+      chromaticAberration: 8,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -73,6 +76,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
       highlightRolloff: 64,
       chromaTame: 38,
       blackAnchor: 15,
+      chromaticAberration: 12,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -94,6 +98,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
       highlightRolloff: 42,
       chromaTame: 18,
       blackAnchor: 20,
+      chromaticAberration: 18,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',

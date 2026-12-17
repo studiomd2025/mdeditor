@@ -28,6 +28,7 @@ uniform float u_grain;            // 0.0 .. 1.0
 uniform float u_highlightRolloff; // 0.0 .. 1.0
 uniform float u_chromaTame;       // 0.0 .. 1.0
 uniform float u_blackAnchor;      // -0.5 .. +0.5
+uniform float u_chromaticAberration; // 0.0 .. 1.0
 
 // Comparison controls
 uniform float u_bypass;           // 1.0 = original, 0.0 = graded
@@ -179,8 +180,17 @@ void main() {
     return;
   }
 
-  // 1. Micro-softening (optical / de-synthetic edge taming)
+  // 1. Optical lens pipeline: micro-softening + radial lateral chromatic aberration
   vec3 col = sampleSoftened(v_texCoord, u_softness);
+  if (u_chromaticAberration > 0.001) {
+    vec2 fromCenter = v_texCoord - vec2(0.5);
+    float radial = dot(fromCenter, fromCenter);
+    vec2 caShift = fromCenter * (u_chromaticAberration * 0.011) * (0.35 + 1.5 * radial);
+    vec2 uvR = clamp(v_texCoord + caShift, vec2(0.0), vec2(1.0));
+    vec2 uvB = clamp(v_texCoord - caShift, vec2(0.0), vec2(1.0));
+    col.r = sampleSoftened(uvR, u_softness).r;
+    col.b = sampleSoftened(uvB, u_softness).b;
+  }
 
   // 2. Exposure in photographic stops
   col *= exp2(u_exposure);

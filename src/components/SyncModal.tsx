@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   LogOut,
+  RefreshCw,
   Save,
   Upload,
   X,
@@ -23,6 +24,7 @@ interface SyncModalProps {
   onImportJson: (raw: string) => Promise<number>;
   onRequestSignIn: (email: string) => Promise<void>;
   onSignOut: () => Promise<void>;
+  onSyncNow: () => Promise<void>;
 }
 
 export const SyncModal: React.FC<SyncModalProps> = ({
@@ -37,6 +39,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   onImportJson,
   onRequestSignIn,
   onSignOut,
+  onSyncNow,
 }) => {
   const [presetName, setPresetName] = useState('');
   const [presetDesc, setPresetDesc] = useState('');
@@ -224,10 +227,21 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                 <p className="field-note">
                   Signed in as <strong>{cloudUser.email}</strong>. {syncMessage || 'Presets & edit state sync automatically.'}
                 </p>
-                <button type="button" className="btn btn-ghost" onClick={onSignOut}>
-                  <LogOut size={14} />
-                  <span>Sign Out</span>
-                </button>
+                <div className="action-row">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={syncStatus === 'syncing'}
+                    onClick={onSyncNow}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{syncStatus === 'syncing' ? 'Syncing…' : 'Sync Now'}</span>
+                  </button>
+                  <button type="button" className="btn btn-ghost" onClick={onSignOut}>
+                    <LogOut size={14} />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <form className="inline-inputs" onSubmit={handleCloudLogin}>
