@@ -20,14 +20,19 @@ import {
   saveLocalSession,
 } from '../sync/localStorageSync';
 import {
+  createCloudSyncCode,
   deleteCloudPreset,
+  extractErrorMessage,
   fetchCloudPresets,
   fetchCloudSession,
+  fetchCloudSyncSnapshot,
   getCurrentCloudUser,
   getSupabaseClient,
   isCloudSyncConfigured,
   sendMagicLinkSignIn,
+  signInWithPasswordCloud,
   signOutCloud,
+  signUpWithPasswordCloud,
   upsertCloudPreset,
   upsertCloudSession,
 } from '../sync/supabaseSync';
@@ -279,7 +284,7 @@ export function usePhotoEditor() {
       setSyncMessage(`Synced as ${user.email}`);
     } catch (err) {
       setSyncStatus('error');
-      setSyncMessage(err instanceof Error ? err.message : 'Cloud sync failed');
+      setSyncMessage(extractErrorMessage(err, 'Cloud sync failed'));
     }
   }, []);
 
@@ -594,6 +599,53 @@ export function usePhotoEditor() {
     setSyncMessage(`Magic sign-in link sent to ${email}`);
   }, []);
 
+  const requestPasswordSignIn = useCallback(async (email: string, password: string) => {
+    await signInWithPasswordCloud(email, password);
+  }, []);
+
+  const requestPasswordSignUp = useCallback(async (email: string, password: string) => {
+    const immediateSession = await signUpWithPasswordCloud(email, password);
+    if (!immediateSession) {
+      setSyncMessage(`Account created — confirm via the email sent to ${email}.`);
+    }
+    return immediateSession;
+  }, []);
+
+  const generateSyncCode = useCallback(async () => {
+    const bundle = createExportBundle(customPresets, {
+      activePresetId,
+      adjustments,
+      updatedAt: new Date().toISOString(),
+    });
+    return await createCloudSyncCode(bundle);
+  }, [customPresets, activePresetId, adjustments]);
+
+  const applySyncCode = useCallback(
+    async (codeOrToken: string) => {
+      const rawJson = await fetchCloudSyncSnapshot(codeOrToken);
+      const count = await importPresetsJson(rawJson);
+      setSyncMessage(`Loaded sync state (${count} custom preset(s))`);
+      return count;
+    },
+    [importPresetsJson]
+  );
+
+  // Auto-load ?sync=CODE when opened via a cross-device handoff link (or PWA launch)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const syncParam = params.get('sync');
+    if (!syncParam) return;
+
+    void applySyncCode(syncParam)
+      .then(() => {
+        const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+        window.history.replaceState({}, '', cleanUrl);
+      })
+      .catch((err) => {
+        setSyncMessage(extractErrorMessage(err, 'Could not load sync link'));
+      });
+  }, [applySyncCode]);
+
   const logoutCloud = useCallback(async () => {
     await signOutCloud();
     setCloudUser(null);
@@ -634,6 +686,10 @@ export function usePhotoEditor() {
     exportPresetsJson,
     importPresetsJson,
     requestCloudSignIn,
+    requestPasswordSignIn,
+    requestPasswordSignUp,
+    generateSyncCode,
+    applySyncCode,
     logoutCloud,
     syncFromCloud,
   };

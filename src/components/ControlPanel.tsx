@@ -108,6 +108,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
+  const [detailExpanded, setDetailExpanded] = useState(true);
   const [desynthExpanded, setDesynthExpanded] = useState(true);
 
   const lookPreviews = useLookPreviews(presets);
@@ -932,6 +933,47 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   bipolar
                   onChange={(v) => onUpdateAdjustment('distortion', v)}
                   onReset={() => onUpdateAdjustment('distortion', 0)}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* DETAIL (SHARPEN & MICRO-CLARITY) */}
+        <section className={`panel-section ${mobileTab === 'desynth' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setDetailExpanded((v) => !v)}
+              aria-expanded={detailExpanded}
+            >
+              <span className="section-title-group">
+                <Sparkles size={13} />
+                <span>Detail</span>
+              </span>
+              {detailExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {detailExpanded && (
+              <div className="collapsible-body">
+                <SliderControl
+                  label="Sharpen"
+                  hint="EDGE CRISPNESS"
+                  value={adjustments.sharpen}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('sharpen', v)}
+                  onReset={() => onUpdateAdjustment('sharpen', 0)}
+                />
+                <SliderControl
+                  label="Detail"
+                  hint="MICRO-CONTRAST"
+                  value={adjustments.detail}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('detail', v)}
+                  onReset={() => onUpdateAdjustment('detail', 0)}
                 />
               </div>
             )}

@@ -24,6 +24,8 @@ uniform float u_contrast;         // -0.6 .. +0.6
 uniform float u_saturation;       // -1.0 .. +1.0
 uniform float u_warmth;           // -0.4 .. +0.4
 uniform float u_tint;             // -0.4 .. +0.4
+uniform float u_sharpen;          // 0.0 .. 1.0
+uniform float u_detail;           // 0.0 .. 1.0
 uniform float u_softness;         // 0.0 .. 1.0
 uniform float u_grain;            // 0.0 .. 1.0
 uniform float u_highlightRolloff; // 0.0 .. 1.0
@@ -379,6 +381,45 @@ vec3 applyOpticalVignette(vec3 col, vec2 uv, float amount) {
   return col * mix(1.0, falloff * falloff * 0.35 + falloff * 0.65, 0.9);
 }
 
+vec3 applySharpenAndDetail(vec2 uv, vec3 col, float sharpen, float detail) {
+  if (sharpen <= 0.001 && detail <= 0.001) return col;
+
+  float minDim = min(u_resolution.x, u_resolution.y);
+  float scale = clamp(minDim / 900.0, 0.85, 2.2);
+  vec3 outC = col;
+
+  if (sharpen > 0.001) {
+    vec2 s = u_texelSize * 1.1 * scale;
+    vec3 n = texture(u_image, clamp(uv + vec2(0.0, -s.y), vec2(0.0), vec2(1.0))).rgb;
+    vec3 south = texture(u_image, clamp(uv + vec2(0.0, s.y), vec2(0.0), vec2(1.0))).rgb;
+    vec3 e = texture(u_image, clamp(uv + vec2(s.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+    vec3 w = texture(u_image, clamp(uv + vec2(-s.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+    vec3 avg = (n + south + e + w) * 0.25;
+    float centerL = getLuma(texture(u_image, uv).rgb);
+    float diffL = centerL - getLuma(avg);
+    // Soft halo limiter
+    float limited = clamp(diffL, -0.18, 0.18);
+    outC = clamp(outC + vec3(limited * sharpen * 1.45), 0.0, 1.0);
+  }
+
+  if (detail > 0.001) {
+    vec2 d = u_texelSize * 4.5 * scale;
+    vec3 c0 = texture(u_image, clamp(uv + vec2(-d.x, -d.y), vec2(0.0), vec2(1.0))).rgb;
+    vec3 c1 = texture(u_image, clamp(uv + vec2( d.x, -d.y), vec2(0.0), vec2(1.0))).rgb;
+    vec3 c2 = texture(u_image, clamp(uv + vec2(-d.x,  d.y), vec2(0.0), vec2(1.0))).rgb;
+    vec3 c3 = texture(u_image, clamp(uv + vec2( d.x,  d.y), vec2(0.0), vec2(1.0))).rgb;
+    vec3 localAvg = (c0 + c1 + c2 + c3) * 0.25;
+    float centerL = getLuma(texture(u_image, uv).rgb);
+    float localL = getLuma(localAvg);
+    float midDiff = clamp(centerL - localL, -0.24, 0.24);
+    float luma = getLuma(outC);
+    float midWeight = 0.35 + 0.65 * clamp(4.0 * luma * (1.0 - luma), 0.0, 1.0);
+    outC = clamp(outC + vec3(midDiff * detail * 0.95 * midWeight), 0.0, 1.0);
+  }
+
+  return outC;
+}
+
 void main() {
   vec4 originalSample = texture(u_image, v_texCoord);
   vec3 orig = originalSample.rgb;
@@ -453,7 +494,10 @@ void main() {
   // 13. Natural optical lens vignette
   col = applyOpticalVignette(col, opticalUv, u_vignette);
 
-  // 14. Fine luminance-weighted film grain
+  // 14. Detail & Sharpen (micro-clarity + unsharp crispness before grain)
+  col = applySharpenAndDetail(opticalUv, col, u_sharpen, u_detail);
+
+  // 15. Fine luminance-weighted film grain
   if (u_grain > 0.001) {
     float luma = getLuma(col);
     float midtoneWeight = 4.0 * luma * (1.0 - luma);

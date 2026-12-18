@@ -94,6 +94,10 @@ export function App() {
     exportPresetsJson,
     importPresetsJson,
     requestCloudSignIn,
+    requestPasswordSignIn,
+    requestPasswordSignUp,
+    generateSyncCode,
+    applySyncCode,
     logoutCloud,
     syncFromCloud,
   } = usePhotoEditor();
@@ -448,7 +452,11 @@ export function App() {
         onSavePreset={saveCustomPreset}
         onExportJson={exportPresetsJson}
         onImportJson={importPresetsJson}
+        onGenerateSyncCode={generateSyncCode}
+        onApplySyncCode={applySyncCode}
         onRequestSignIn={requestCloudSignIn}
+        onPasswordSignIn={requestPasswordSignIn}
+        onPasswordSignUp={requestPasswordSignUp}
         onSignOut={logoutCloud}
         onSyncNow={async () => {
           if (cloudUser) await syncFromCloud(cloudUser);

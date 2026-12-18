@@ -1,4 +1,4 @@
--- Chroma90 cross-device preset & edit-state sync schema for Supabase
+-- MD Editor cross-device preset, edit-state & instant Sync Code schema for Supabase
 -- Run this in your Supabase SQL Editor to enable multi-device cloud sync.
 
 create table if not exists public.user_presets (
@@ -34,3 +34,22 @@ create policy "Users can manage their own editor state"
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Instant cross-device Sync Code snapshots (no email check required)
+create table if not exists public.sync_snapshots (
+  code text primary key,
+  payload jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.sync_snapshots enable row level security;
+
+create policy "Anyone with code can read snapshot"
+  on public.sync_snapshots
+  for select
+  using (true);
+
+create policy "Anyone can create snapshot"
+  on public.sync_snapshots
+  for insert
+  with check (true);

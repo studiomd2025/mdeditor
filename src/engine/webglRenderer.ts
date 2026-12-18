@@ -12,6 +12,8 @@ interface UniformLocations {
   u_saturation: WebGLUniformLocation | null;
   u_warmth: WebGLUniformLocation | null;
   u_tint: WebGLUniformLocation | null;
+  u_sharpen: WebGLUniformLocation | null;
+  u_detail: WebGLUniformLocation | null;
   u_softness: WebGLUniformLocation | null;
   u_grain: WebGLUniformLocation | null;
   u_highlightRolloff: WebGLUniformLocation | null;
@@ -152,6 +154,8 @@ export class WebGLPhotoRenderer {
       u_saturation: gl.getUniformLocation(p, 'u_saturation'),
       u_warmth: gl.getUniformLocation(p, 'u_warmth'),
       u_tint: gl.getUniformLocation(p, 'u_tint'),
+      u_sharpen: gl.getUniformLocation(p, 'u_sharpen'),
+      u_detail: gl.getUniformLocation(p, 'u_detail'),
       u_softness: gl.getUniformLocation(p, 'u_softness'),
       u_grain: gl.getUniformLocation(p, 'u_grain'),
       u_highlightRolloff: gl.getUniformLocation(p, 'u_highlightRolloff'),
@@ -279,6 +283,8 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_saturation, adjustments.saturation / 100);
     gl.uniform1f(this.uniforms.u_warmth, (adjustments.warmth / 100) * 0.45);
     gl.uniform1f(this.uniforms.u_tint, (adjustments.tint / 100) * 0.4);
+    gl.uniform1f(this.uniforms.u_sharpen, adjustments.sharpen / 100);
+    gl.uniform1f(this.uniforms.u_detail, adjustments.detail / 100);
     gl.uniform1f(this.uniforms.u_softness, adjustments.softness / 100);
     gl.uniform1f(this.uniforms.u_grain, adjustments.grain / 100);
     gl.uniform1f(this.uniforms.u_highlightRolloff, adjustments.highlightRolloff / 100);

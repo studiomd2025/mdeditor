@@ -33,6 +33,10 @@ export interface EditAdjustments {
   warmth: number;
   /** White balance tint (green <-> magenta): -100 to +100 */
   tint: number;
+  /** Detail panel: Sharpen (0 to 100) */
+  sharpen: number;
+  /** Detail panel: Micro-contrast / Clarity Detail (0 to 100) */
+  detail: number;
   /** Micro-softening / AI edge taming: 0 to 100 */
   softness: number;
   /** Fine film grain overlay: 0 to 100 */
