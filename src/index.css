@@ -1101,6 +1101,16 @@ h4,
   background: var(--bg-hover);
 }
 
+.collapsible-trigger-row {
+  user-select: none;
+}
+
+.trigger-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
 .collapsible-body {
   padding: 10px;
   display: flex;

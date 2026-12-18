@@ -98,10 +98,13 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 }) => {
   const [mobileTab, setMobileTab] = useState<MobileTab>('looks');
   const [looksViewMode, setLooksViewMode] = useState<LooksViewMode>(() => loadInitialLooksViewMode());
+  const [looksExpanded, setLooksExpanded] = useState(true);
+  const [colorExpanded, setColorExpanded] = useState(true);
   const [biasExpanded, setBiasExpanded] = useState(true);
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
+  const [desynthExpanded, setDesynthExpanded] = useState(true);
 
   const lookPreviews = useLookPreviews(presets);
 
@@ -312,49 +315,68 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       <div className="panel-scroll">
         {/* SIGNATURE & CUSTOM LOOKS */}
         <section className={`panel-section ${mobileTab === 'looks' ? 'mobile-visible' : 'mobile-hidden'}`}>
-          <div className="section-header">
-            <div className="section-title-group">
-              <Film size={13} />
-              <h2>Looks ({presets.length})</h2>
-            </div>
+          <div className="collapsible-block">
+            <div
+              role="button"
+              tabIndex={0}
+              className="collapsible-trigger collapsible-trigger-row"
+              onClick={() => setLooksExpanded((v) => !v)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setLooksExpanded((v) => !v);
+                }
+              }}
+              aria-expanded={looksExpanded}
+            >
+              <span className="section-title-group">
+                <Film size={13} />
+                <span>Looks ({presets.length})</span>
+              </span>
 
-            <div className="looks-header-controls">
-              <div className="view-mode-switch" role="group" aria-label="Looks view mode">
+              <div className="looks-header-controls" onClick={(e) => e.stopPropagation()}>
+                <div className="view-mode-switch" role="group" aria-label="Looks view mode">
+                  <button
+                    type="button"
+                    className={`view-mode-btn ${looksViewMode === 'grid' ? 'is-active' : ''}`}
+                    onClick={() => handleSetLooksViewMode('grid')}
+                    title="Grid view with 4:3 portrait previews"
+                    aria-label="Grid view"
+                    aria-pressed={looksViewMode === 'grid'}
+                  >
+                    <LayoutGrid size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`view-mode-btn ${looksViewMode === 'list' ? 'is-active' : ''}`}
+                    onClick={() => handleSetLooksViewMode('list')}
+                    title="Compact list view (no previews)"
+                    aria-label="List view"
+                    aria-pressed={looksViewMode === 'list'}
+                  >
+                    <List size={12} />
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  className={`view-mode-btn ${looksViewMode === 'grid' ? 'is-active' : ''}`}
-                  onClick={() => handleSetLooksViewMode('grid')}
-                  title="Grid view with 4:3 portrait previews"
-                  aria-label="Grid view"
-                  aria-pressed={looksViewMode === 'grid'}
+                  className="mini-action-btn"
+                  onClick={onSavePresetClick}
+                  title="Save current settings as a custom look"
                 >
-                  <LayoutGrid size={12} />
+                  <BookmarkPlus size={12} />
+                  <span>SAVE</span>
                 </button>
-                <button
-                  type="button"
-                  className={`view-mode-btn ${looksViewMode === 'list' ? 'is-active' : ''}`}
-                  onClick={() => handleSetLooksViewMode('list')}
-                  title="Compact list view (no previews)"
-                  aria-label="List view"
-                  aria-pressed={looksViewMode === 'list'}
-                >
-                  <List size={12} />
-                </button>
+
+                <span className="trigger-chevron" aria-hidden="true">
+                  {looksExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                </span>
               </div>
-
-              <button
-                type="button"
-                className="mini-action-btn"
-                onClick={onSavePresetClick}
-                title="Save current settings as a custom look"
-              >
-                <BookmarkPlus size={12} />
-                <span>SAVE</span>
-              </button>
             </div>
-          </div>
 
-          <div className="looks-scroll-area">
+            {looksExpanded && (
+              <div className="collapsible-body">
+                <div className="looks-scroll-area">
             <div className={looksViewMode === 'grid' ? 'preset-grid' : 'preset-list'}>
               {builtIn.map((preset) => {
                 const active = activePresetId === preset.id;
@@ -597,64 +619,79 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               </div>
             )}
           </div>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* CORE COLOR & LIGHT + COLLAPSIBLE 90S COLOR BIAS */}
         <section className={`panel-section ${mobileTab === 'color' ? 'mobile-visible' : 'mobile-hidden'}`}>
-          <div className="section-header">
-            <div className="section-title-group">
-              <Sliders size={13} />
-              <h2>Light &amp; Color</h2>
-            </div>
-          </div>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setColorExpanded((v) => !v)}
+              aria-expanded={colorExpanded}
+            >
+              <span className="section-title-group">
+                <Sliders size={13} />
+                <span>Light &amp; Color</span>
+              </span>
+              {colorExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
 
-          <SliderControl
-            label="Exposure"
-            value={adjustments.exposure}
-            min={-100}
-            max={100}
-            bipolar
-            onChange={(v) => onUpdateAdjustment('exposure', v)}
-            onReset={() => onUpdateAdjustment('exposure', 0)}
-          />
-          <SliderControl
-            label="Contrast"
-            value={adjustments.contrast}
-            min={-100}
-            max={100}
-            bipolar
-            onChange={(v) => onUpdateAdjustment('contrast', v)}
-            onReset={() => onUpdateAdjustment('contrast', 0)}
-          />
-          <SliderControl
-            label="Saturation"
-            value={adjustments.saturation}
-            min={-100}
-            max={100}
-            bipolar
-            onChange={(v) => onUpdateAdjustment('saturation', v)}
-            onReset={() => onUpdateAdjustment('saturation', 0)}
-          />
-          <SliderControl
-            label="Warmth"
-            hint="COOL ↔ WARM"
-            value={adjustments.warmth}
-            min={-100}
-            max={100}
-            bipolar
-            onChange={(v) => onUpdateAdjustment('warmth', v)}
-            onReset={() => onUpdateAdjustment('warmth', 0)}
-          />
-          <SliderControl
-            label="Tint"
-            hint="GRN ↔ MAG"
-            value={adjustments.tint}
-            min={-100}
-            max={100}
-            bipolar
-            onChange={(v) => onUpdateAdjustment('tint', v)}
-            onReset={() => onUpdateAdjustment('tint', 0)}
-          />
+            {colorExpanded && (
+              <div className="collapsible-body">
+                <SliderControl
+                  label="Exposure"
+                  value={adjustments.exposure}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('exposure', v)}
+                  onReset={() => onUpdateAdjustment('exposure', 0)}
+                />
+                <SliderControl
+                  label="Contrast"
+                  value={adjustments.contrast}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('contrast', v)}
+                  onReset={() => onUpdateAdjustment('contrast', 0)}
+                />
+                <SliderControl
+                  label="Saturation"
+                  value={adjustments.saturation}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('saturation', v)}
+                  onReset={() => onUpdateAdjustment('saturation', 0)}
+                />
+                <SliderControl
+                  label="Warmth"
+                  hint="COOL ↔ WARM"
+                  value={adjustments.warmth}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('warmth', v)}
+                  onReset={() => onUpdateAdjustment('warmth', 0)}
+                />
+                <SliderControl
+                  label="Tint"
+                  hint="GRN ↔ MAG"
+                  value={adjustments.tint}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('tint', v)}
+                  onReset={() => onUpdateAdjustment('tint', 0)}
+                />
+              </div>
+            )}
+          </div>
 
           {/* Collapsible 90s Color Bias */}
           <div className="collapsible-block">
@@ -841,59 +878,71 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
         {/* DE-SYNTHETIC / GROUNDED */}
         <section className={`panel-section ${mobileTab === 'desynth' ? 'mobile-visible' : 'mobile-hidden'}`}>
-          <div className="section-header">
-            <div className="section-title-group">
-              <Wand2 size={13} />
-              <h2>Grounded / De-Synthetic</h2>
-            </div>
-          </div>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setDesynthExpanded((v) => !v)}
+              aria-expanded={desynthExpanded}
+            >
+              <span className="section-title-group">
+                <Wand2 size={13} />
+                <span>Grounded / De-Synthetic</span>
+              </span>
+              {desynthExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
 
-          <SliderControl
-            label="Softness"
-            hint="GLOBAL EDGE TAME"
-            value={adjustments.softness}
-            min={0}
-            max={100}
-            onChange={(v) => onUpdateAdjustment('softness', v)}
-            onReset={() => onUpdateAdjustment('softness', 0)}
-          />
-          <SliderControl
-            label="Grain"
-            hint="35MM FILM"
-            value={adjustments.grain}
-            min={0}
-            max={100}
-            onChange={(v) => onUpdateAdjustment('grain', v)}
-            onReset={() => onUpdateAdjustment('grain', 0)}
-          />
-          <SliderControl
-            label="Highlight Roll-off"
-            hint="SHOULDER"
-            value={adjustments.highlightRolloff}
-            min={0}
-            max={100}
-            onChange={(v) => onUpdateAdjustment('highlightRolloff', v)}
-            onReset={() => onUpdateAdjustment('highlightRolloff', 0)}
-          />
-          <SliderControl
-            label="Chroma Taming"
-            hint="REEL AI NEON"
-            value={adjustments.chromaTame}
-            min={0}
-            max={100}
-            onChange={(v) => onUpdateAdjustment('chromaTame', v)}
-            onReset={() => onUpdateAdjustment('chromaTame', 0)}
-          />
-          <SliderControl
-            label="Black Anchor"
-            hint="SOLID BLACKS"
-            value={adjustments.blackAnchor}
-            min={-50}
-            max={50}
-            bipolar
-            onChange={(v) => onUpdateAdjustment('blackAnchor', v)}
-            onReset={() => onUpdateAdjustment('blackAnchor', 0)}
-          />
+            {desynthExpanded && (
+              <div className="collapsible-body">
+                <SliderControl
+                  label="Softness"
+                  hint="GLOBAL EDGE TAME"
+                  value={adjustments.softness}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('softness', v)}
+                  onReset={() => onUpdateAdjustment('softness', 0)}
+                />
+                <SliderControl
+                  label="Grain"
+                  hint="35MM FILM"
+                  value={adjustments.grain}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('grain', v)}
+                  onReset={() => onUpdateAdjustment('grain', 0)}
+                />
+                <SliderControl
+                  label="Highlight Roll-off"
+                  hint="SHOULDER"
+                  value={adjustments.highlightRolloff}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('highlightRolloff', v)}
+                  onReset={() => onUpdateAdjustment('highlightRolloff', 0)}
+                />
+                <SliderControl
+                  label="Chroma Taming"
+                  hint="REEL AI NEON"
+                  value={adjustments.chromaTame}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('chromaTame', v)}
+                  onReset={() => onUpdateAdjustment('chromaTame', 0)}
+                />
+                <SliderControl
+                  label="Black Anchor"
+                  hint="SOLID BLACKS"
+                  value={adjustments.blackAnchor}
+                  min={-50}
+                  max={50}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('blackAnchor', v)}
+                  onReset={() => onUpdateAdjustment('blackAnchor', 0)}
+                />
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </aside>
