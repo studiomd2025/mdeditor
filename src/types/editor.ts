@@ -21,6 +21,12 @@ export interface EditAdjustments {
   blackAnchor: number;
   /** Subtle 90s optical lens lateral chromatic aberration: 0 to 100 */
   chromaticAberration: number;
+  /** 90s Color Bias: Blue/Cyan punch (0 to 100) */
+  blueCyanPunch: number;
+  /** 90s Color Bias: Magenta/Pink richness (0 to 100) */
+  magentaRichness: number;
+  /** 90s Color Bias: Orange/Amber taming (0 to 100) */
+  orangeTame: number;
 }
 
 export interface Preset {
@@ -50,6 +56,18 @@ export interface ImageMetadata {
   width: number;
   height: number;
   source: 'upload' | 'sample';
+}
+
+export interface BatchPhotoItem {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  source: 'upload' | 'sample';
+  element: HTMLImageElement | HTMLCanvasElement;
+  thumbnailUrl: string;
+  selected: boolean;
+  objectUrl?: string;
 }
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';

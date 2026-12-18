@@ -29,6 +29,9 @@ uniform float u_highlightRolloff; // 0.0 .. 1.0
 uniform float u_chromaTame;       // 0.0 .. 1.0
 uniform float u_blackAnchor;      // -0.5 .. +0.5
 uniform float u_chromaticAberration; // 0.0 .. 1.0
+uniform float u_blueCyanPunch;    // 0.0 .. 1.0
+uniform float u_magentaRichness;  // 0.0 .. 1.0
+uniform float u_orangeTame;       // 0.0 .. 1.0
 
 // Comparison controls
 uniform float u_bypass;           // 1.0 = original, 0.0 = graded
@@ -169,6 +172,65 @@ vec3 applyChromaControl(vec3 c, float saturation, float chromaTame) {
   return clamp(gray + diff * max(0.0, boostScale), 0.0, 1.0);
 }
 
+float rgbToHue(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  float e = 1.0e-5;
+  return abs(q.z + (q.w - q.y) / (6.0 * d + e));
+}
+
+float hueLobe(float h, float center, float width) {
+  float d = abs(h - center);
+  d = min(d, 1.0 - d);
+  float t = max(0.0, 1.0 - d / width);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+vec3 apply90sColorBias(vec3 c, float blueCyan, float magentaRich, float orangeTame) {
+  if (blueCyan <= 0.001 && magentaRich <= 0.001 && orangeTame <= 0.001) {
+    return c;
+  }
+
+  float maxC = max(c.r, max(c.g, c.b));
+  float minC = min(c.r, min(c.g, c.b));
+  float chroma = maxC - minC;
+  float chromaGate = smoothstep(0.03, 0.16, chroma);
+  if (chromaGate <= 0.001) return c;
+
+  float hue = rgbToHue(c);
+  float luma = getLuma(c);
+  vec3 gray = vec3(luma);
+  vec3 outC = c;
+
+  // Blue / Cyan punch (~198 deg -> 0.55)
+  if (blueCyan > 0.001) {
+    float w = hueLobe(hue, 0.56, 0.16) * chromaGate * blueCyan;
+    vec3 punched = mix(gray, outC, 1.0 + 0.55 * w);
+    punched *= mix(vec3(1.0), vec3(0.92, 1.01, 1.06), w * 0.55);
+    outC = clamp(punched, 0.0, 1.0);
+  }
+
+  // Magenta / Pink richness (~318 deg -> 0.88)
+  if (magentaRich > 0.001) {
+    float w = hueLobe(hue, 0.88, 0.14) * chromaGate * magentaRich;
+    vec3 rich = mix(gray, outC, 1.0 + 0.52 * w);
+    rich *= mix(vec3(1.0), vec3(1.03, 0.94, 1.02), w * 0.5);
+    outC = clamp(rich, 0.0, 1.0);
+  }
+
+  // Orange / Amber taming (~29 deg -> 0.08)
+  if (orangeTame > 0.001) {
+    float w = hueLobe(hue, 0.08, 0.12) * chromaGate * orangeTame;
+    vec3 tamed = mix(outC, vec3(getLuma(outC)), w * 0.44);
+    tamed *= mix(vec3(1.0), vec3(0.96, 0.99, 1.04), w * 0.4);
+    outC = clamp(tamed, 0.0, 1.0);
+  }
+
+  return outC;
+}
+
 void main() {
   vec4 originalSample = texture(u_image, v_texCoord);
   vec3 orig = originalSample.rgb;
@@ -210,7 +272,10 @@ void main() {
   // 7. Saturation & synthetic chroma taming
   col = applyChromaControl(col, u_saturation, u_chromaTame);
 
-  // 8. Fine luminance-weighted film grain
+  // 8. 90s Color Bias (Blue/Cyan punch, Magenta/Pink richness, Orange/Amber taming)
+  col = apply90sColorBias(col, u_blueCyanPunch, u_magentaRichness, u_orangeTame);
+
+  // 9. Fine luminance-weighted film grain
   if (u_grain > 0.001) {
     float luma = getLuma(col);
     float midtoneWeight = 4.0 * luma * (1.0 - luma);

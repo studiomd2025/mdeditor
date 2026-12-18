@@ -66,7 +66,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `chroma90-recipes-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `md-editor-recipes-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setFeedback('Exported presets & edit state JSON.');
@@ -189,7 +189,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
             <div className="paste-row">
               <textarea
                 rows={2}
-                placeholder="Or paste a Chroma90 recipe JSON here..."
+                placeholder="Or paste an MD Editor recipe JSON here..."
                 value={pasteJson}
                 onChange={(e) => setPasteJson(e.target.value)}
               />

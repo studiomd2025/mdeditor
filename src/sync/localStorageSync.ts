@@ -1,11 +1,13 @@
 import { DEFAULT_ADJUSTMENTS } from '../presets/builtInPresets';
 import { EditAdjustments, Preset, SavedSessionState } from '../types/editor';
 
-const PRESETS_KEY = 'chroma90.customPresets.v1';
-const SESSION_KEY = 'chroma90.sessionState.v1';
+const PRESETS_KEY = 'mdeditor.customPresets.v1';
+const LEGACY_PRESETS_KEY = 'chroma90.customPresets.v1';
+const SESSION_KEY = 'mdeditor.sessionState.v1';
+const LEGACY_SESSION_KEY = 'chroma90.sessionState.v1';
 
 export interface PresetBundle {
-  app: 'chroma90';
+  app: 'md-editor' | 'chroma90';
   version: 1;
   exportedAt: string;
   session?: SavedSessionState;
@@ -21,7 +23,7 @@ export function normalizeAdjustments(partial?: Partial<EditAdjustments> | null):
 
 export function loadLocalPresets(): Preset[] {
   try {
-    const raw = localStorage.getItem(PRESETS_KEY);
+    const raw = localStorage.getItem(PRESETS_KEY) ?? localStorage.getItem(LEGACY_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as Preset[];
     if (!Array.isArray(parsed)) return [];
@@ -45,7 +47,7 @@ export function saveLocalPresets(presets: Preset[]): void {
 
 export function loadLocalSession(): SavedSessionState | null {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(SESSION_KEY) ?? localStorage.getItem(LEGACY_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedSessionState;
     return {
@@ -68,7 +70,7 @@ export function saveLocalSession(session: SavedSessionState): void {
 
 export function createExportBundle(presets: Preset[], session: SavedSessionState): PresetBundle {
   return {
-    app: 'chroma90',
+    app: 'md-editor',
     version: 1,
     exportedAt: new Date().toISOString(),
     session,
@@ -124,7 +126,7 @@ export function parseImportBundle(rawJson: string): { presets: Preset[]; session
     };
   }
 
-  throw new Error('Invalid Chroma90 preset JSON format.');
+  throw new Error('Invalid MD Editor preset JSON format.');
 }
 
 export function mergePresetLists(localList: Preset[], remoteList: Preset[]): Preset[] {

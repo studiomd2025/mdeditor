@@ -10,7 +10,7 @@ interface ViewportCanvasProps {
   showOriginal: boolean;
   splitMode: boolean;
   onHoldCompareChange: (holding: boolean) => void;
-  onFileDrop: (file: File) => void;
+  onFilesDrop: (files: File[]) => void;
 }
 
 export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
@@ -20,7 +20,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   showOriginal,
   splitMode,
   onHoldCompareChange,
-  onFileDrop,
+  onFilesDrop,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<WebGLPhotoRenderer | null>(null);
@@ -133,9 +133,11 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      onFileDrop(file);
+    const files = Array.from(e.dataTransfer.files ?? []).filter((f) =>
+      f.type.startsWith('image/')
+    );
+    if (files.length > 0) {
+      onFilesDrop(files);
     }
   };
 
@@ -195,8 +197,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
 
       {isDragOver && (
         <div className="drop-overlay">
-          <Upload size={32} />
-          <span>Drop image to open</span>
+          <Upload size={30} />
+          <span>DROP IMAGE(S) TO LOAD</span>
         </div>
       )}
     </main>

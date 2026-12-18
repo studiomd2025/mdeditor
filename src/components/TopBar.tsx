@@ -12,6 +12,7 @@ import { ImageMetadata, SyncStatus } from '../types/editor';
 
 interface TopBarProps {
   imageMeta: ImageMetadata | null;
+  selectedBatchCount: number;
   showOriginal: boolean;
   splitMode: boolean;
   isDirty: boolean;
@@ -27,6 +28,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   imageMeta,
+  selectedBatchCount,
   showOriginal,
   splitMode,
   isDirty,
@@ -43,9 +45,9 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="topbar">
       <div className="topbar-left">
         <div className="brand">
-          <span className="brand-dot" />
-          <span className="brand-name">Chroma90</span>
-          <span className="brand-tag hide-sm">HD &amp; De-Synth</span>
+          <img src="/icons/favicon.png" alt="MD Editor" className="brand-icon" />
+          <span className="brand-name">MD EDITOR</span>
+          <span className="brand-tag hide-sm">90s HD // DE-SYNTH</span>
         </div>
 
         {imageMeta && (
@@ -65,18 +67,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={onCycleSample}
           title="Switch built-in test sample"
         >
-          <Sparkles size={15} />
-          <span className="hide-sm">Sample</span>
+          <Sparkles size={14} />
+          <span className="hide-sm">SAMPLE</span>
         </button>
 
         <button
           type="button"
           className="btn btn-secondary"
           onClick={onUploadClick}
-          title="Open image from device"
+          title="Open one or multiple images"
         >
-          <Upload size={15} />
-          <span>Open</span>
+          <Upload size={14} />
+          <span>OPEN</span>
         </button>
 
         <div className="toolbar-divider" />
@@ -88,8 +90,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Toggle Before / After (or press Space)"
           aria-pressed={showOriginal}
         >
-          <Eye size={15} />
-          <span className="hide-sm">{showOriginal ? 'Original' : 'Compare'}</span>
+          <Eye size={14} />
+          <span className="hide-sm">{showOriginal ? 'ORIGINAL' : 'COMPARE'}</span>
         </button>
 
         <button
@@ -99,8 +101,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Toggle Split Wipe View"
           aria-pressed={splitMode}
         >
-          <Columns2 size={15} />
-          <span className="hide-md">Split</span>
+          <Columns2 size={14} />
+          <span className="hide-md">SPLIT</span>
         </button>
 
         <button
@@ -110,8 +112,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           disabled={!isDirty}
           title="Reset all adjustments"
         >
-          <RotateCcw size={15} />
-          <span className="hide-md">Reset</span>
+          <RotateCcw size={14} />
+          <span className="hide-md">RESET</span>
         </button>
 
         <div className="toolbar-divider" />
@@ -122,8 +124,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={onOpenSync}
           title="Presets, JSON Backup & Cross-Device Sync"
         >
-          <Cloud size={15} />
-          <span className="hide-sm">Sync</span>
+          <Cloud size={14} />
+          <span className="hide-sm">SYNC</span>
         </button>
 
         <button
@@ -131,10 +133,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="btn btn-primary"
           onClick={onOpenExport}
           disabled={!imageMeta}
-          title="Export graded image"
+          title="Export photo or batch ZIP"
         >
-          <Download size={15} />
-          <span>Export</span>
+          <Download size={14} />
+          <span>{selectedBatchCount > 1 ? `EXPORT (${selectedBatchCount})` : 'EXPORT'}</span>
         </button>
       </div>
     </header>

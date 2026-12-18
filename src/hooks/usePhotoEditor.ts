@@ -254,6 +254,78 @@ export function usePhotoEditor() {
     [activePresetId, cloudUser]
   );
 
+  const duplicatePreset = useCallback(
+    async (source: Preset) => {
+      const now = new Date().toISOString();
+      const copy: Preset = {
+        id: `custom-${crypto.randomUUID()}`,
+        name: `${source.name} Copy`,
+        description: source.description,
+        category: 'custom',
+        adjustments: { ...source.adjustments },
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCustomPresets((prev) => [copy, ...prev]);
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(copy.id);
+      setAdjustments({ ...copy.adjustments });
+
+      if (cloudUser) {
+        try {
+          setSyncStatus('syncing');
+          await upsertCloudPreset(cloudUser.id, copy);
+          setSyncStatus('synced');
+        } catch {
+          setSyncStatus('error');
+        }
+      }
+      return copy;
+    },
+    [cloudUser]
+  );
+
+  const updateCustomPreset = useCallback(
+    async (
+      presetId: string,
+      updates: { name: string; description: string; overwriteAdjustments?: boolean }
+    ) => {
+      const now = new Date().toISOString();
+      let updatedItem: Preset | null = null;
+
+      setCustomPresets((prev) =>
+        prev.map((p) => {
+          if (p.id !== presetId) return p;
+          updatedItem = {
+            ...p,
+            name: updates.name.trim() || p.name,
+            description: updates.description.trim(),
+            adjustments: updates.overwriteAdjustments ? { ...adjustments } : p.adjustments,
+            updatedAt: now,
+          };
+          return updatedItem;
+        })
+      );
+
+      if (updatedItem && cloudUser) {
+        try {
+          setSyncStatus('syncing');
+          await upsertCloudPreset(cloudUser.id, updatedItem);
+          setSyncStatus('synced');
+        } catch {
+          setSyncStatus('error');
+        }
+      }
+    },
+    [adjustments, cloudUser]
+  );
+
+  const resetPresetToDefault = useCallback((preset: Preset) => {
+    hasPendingLocalEditRef.current = true;
+    setActivePresetId(preset.id);
+    setAdjustments({ ...preset.adjustments });
+  }, []);
+
   const exportPresetsJson = useCallback(() => {
     const bundle = createExportBundle(customPresets, {
       activePresetId,
@@ -318,6 +390,9 @@ export function usePhotoEditor() {
     resetAll,
     saveCustomPreset,
     deleteCustomPreset,
+    duplicatePreset,
+    updateCustomPreset,
+    resetPresetToDefault,
     exportPresetsJson,
     importPresetsJson,
     requestCloudSignIn,

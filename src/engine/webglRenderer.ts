@@ -16,6 +16,9 @@ interface UniformLocations {
   u_chromaTame: WebGLUniformLocation | null;
   u_blackAnchor: WebGLUniformLocation | null;
   u_chromaticAberration: WebGLUniformLocation | null;
+  u_blueCyanPunch: WebGLUniformLocation | null;
+  u_magentaRichness: WebGLUniformLocation | null;
+  u_orangeTame: WebGLUniformLocation | null;
   u_bypass: WebGLUniformLocation | null;
   u_splitX: WebGLUniformLocation | null;
   u_grainSeed: WebGLUniformLocation | null;
@@ -102,6 +105,9 @@ export class WebGLPhotoRenderer {
       u_chromaTame: gl.getUniformLocation(p, 'u_chromaTame'),
       u_blackAnchor: gl.getUniformLocation(p, 'u_blackAnchor'),
       u_chromaticAberration: gl.getUniformLocation(p, 'u_chromaticAberration'),
+      u_blueCyanPunch: gl.getUniformLocation(p, 'u_blueCyanPunch'),
+      u_magentaRichness: gl.getUniformLocation(p, 'u_magentaRichness'),
+      u_orangeTame: gl.getUniformLocation(p, 'u_orangeTame'),
       u_bypass: gl.getUniformLocation(p, 'u_bypass'),
       u_splitX: gl.getUniformLocation(p, 'u_splitX'),
       u_grainSeed: gl.getUniformLocation(p, 'u_grainSeed'),
@@ -194,6 +200,9 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_chromaTame, adjustments.chromaTame / 100);
     gl.uniform1f(this.uniforms.u_blackAnchor, (adjustments.blackAnchor / 50) * 0.5);
     gl.uniform1f(this.uniforms.u_chromaticAberration, adjustments.chromaticAberration / 100);
+    gl.uniform1f(this.uniforms.u_blueCyanPunch, adjustments.blueCyanPunch / 100);
+    gl.uniform1f(this.uniforms.u_magentaRichness, adjustments.magentaRichness / 100);
+    gl.uniform1f(this.uniforms.u_orangeTame, adjustments.orangeTame / 100);
 
     gl.uniform1f(this.uniforms.u_bypass, options.bypass ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.u_splitX, options.splitX ?? 0.0);

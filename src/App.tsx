@@ -1,13 +1,62 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import JSZip from 'jszip';
 import { ControlPanel } from './components/ControlPanel';
+import { EditPresetModal } from './components/EditPresetModal';
 import { ExportModal } from './components/ExportModal';
+import { FilmstripBar } from './components/FilmstripBar';
+import { RecipeInfoModal } from './components/RecipeInfoModal';
 import { SyncModal } from './components/SyncModal';
 import { TopBar } from './components/TopBar';
 import { ViewportCanvas } from './components/ViewportCanvas';
 import { generateSampleImageCanvas, SAMPLE_IMAGES } from './engine/sampleGenerator';
 import { exportFullResolutionBlob } from './engine/webglRenderer';
 import { usePhotoEditor } from './hooks/usePhotoEditor';
-import { ExportOptions, ImageMetadata } from './types/editor';
+import { BatchPhotoItem, ExportOptions, ImageMetadata, Preset } from './types/editor';
+
+function createThumbnailDataUrl(
+  source: HTMLImageElement | HTMLCanvasElement,
+  srcW: number,
+  srcH: number
+): string {
+  const maxThumb = 140;
+  const scale = Math.min(1, maxThumb / Math.max(srcW, srcH));
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingQuality = 'medium';
+    ctx.drawImage(source, 0, 0, w, h);
+  }
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
+function loadFileAsBatchItem(file: File): Promise<BatchPhotoItem> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      resolve({
+        id: `photo-${crypto.randomUUID()}`,
+        name: file.name,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        source: 'upload',
+        element: img,
+        thumbnailUrl: createThumbnailDataUrl(img, img.naturalWidth, img.naturalHeight),
+        selected: true,
+        objectUrl,
+      });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error(`Could not decode ${file.name}`));
+    };
+    img.src = objectUrl;
+  });
+}
 
 export function App() {
   const {
@@ -24,6 +73,9 @@ export function App() {
     resetAll,
     saveCustomPreset,
     deleteCustomPreset,
+    duplicatePreset,
+    updateCustomPreset,
+    resetPresetToDefault,
     exportPresetsJson,
     importPresetsJson,
     requestCloudSignIn,
@@ -32,8 +84,8 @@ export function App() {
   } = usePhotoEditor();
 
   const [sampleIndex, setSampleIndex] = useState(0);
-  const [sourceElement, setSourceElement] = useState<HTMLImageElement | HTMLCanvasElement | null>(null);
-  const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
+  const [batchItems, setBatchItems] = useState<BatchPhotoItem[]>([]);
+  const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
 
   const [toggleOriginal, setToggleOriginal] = useState(false);
   const [holdOriginal, setHoldOriginal] = useState(false);
@@ -41,57 +93,84 @@ export function App() {
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isSyncOpen, setIsSyncOpen] = useState(false);
+  const [recipeInfoPreset, setRecipeInfoPreset] = useState<Preset | null>(null);
+  const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
+
   const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(
+    null
+  );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const objectUrlRef = useRef<string | null>(null);
+  const batchItemsRef = useRef<BatchPhotoItem[]>([]);
+  batchItemsRef.current = batchItems;
 
-  const loadSampleByIndex = useCallback((idx: number) => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
+  const activeItem = useMemo(
+    () => batchItems.find((item) => item.id === activePhotoId) ?? batchItems[0] ?? null,
+    [batchItems, activePhotoId]
+  );
+
+  const imageMeta: ImageMetadata | null = useMemo(() => {
+    if (!activeItem) return null;
+    return {
+      name: activeItem.name,
+      width: activeItem.width,
+      height: activeItem.height,
+      source: activeItem.source,
+    };
+  }, [activeItem]);
+
+  const selectedBatchItems = useMemo(
+    () => batchItems.filter((item) => item.selected),
+    [batchItems]
+  );
+
+  const buildSampleItem = useCallback((idx: number): BatchPhotoItem => {
     const spec = SAMPLE_IMAGES[idx % SAMPLE_IMAGES.length];
     const sampleCanvas = generateSampleImageCanvas(spec.id);
-    setSourceElement(sampleCanvas);
-    setImageMeta({
+    return {
+      id: `sample-${spec.id}`,
       name: `${spec.label}.png`,
       width: sampleCanvas.width,
       height: sampleCanvas.height,
       source: 'sample',
-    });
+      element: sampleCanvas,
+      thumbnailUrl: createThumbnailDataUrl(sampleCanvas, sampleCanvas.width, sampleCanvas.height),
+      selected: true,
+    };
   }, []);
 
-  // Load initial testable sample immediately on mount
+  // Load initial testable sample on mount and clean up object URLs on unmount
   useEffect(() => {
-    loadSampleByIndex(0);
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
-    };
-  }, [loadSampleByIndex]);
+    const initial = buildSampleItem(0);
+    setBatchItems([initial]);
+    setActivePhotoId(initial.id);
 
-  const handleLoadFile = useCallback((file: File) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
+    return () => {
+      for (const item of batchItemsRef.current) {
+        if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
       }
-      objectUrlRef.current = url;
-      setSourceElement(img);
-      setImageMeta({
-        name: file.name,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-        source: 'upload',
-      });
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
+  }, [buildSampleItem]);
+
+  const handleLoadFiles = useCallback(async (files: File[], appendOnly = false) => {
+    if (files.length === 0) return;
+    const loaded = (
+      await Promise.allSettled(files.map((f) => loadFileAsBatchItem(f)))
+    )
+      .filter((r): r is PromiseFulfilledResult<BatchPhotoItem> => r.status === 'fulfilled')
+      .map((r) => r.value);
+
+    if (loaded.length === 0) return;
+
+    setBatchItems((prev) => {
+      const onlyInitialSample = prev.length === 1 && prev[0].source === 'sample';
+      if (!appendOnly && onlyInitialSample) {
+        return loaded;
+      }
+      return [...prev, ...loaded];
+    });
+    setActivePhotoId(loaded[0].id);
   }, []);
 
   // Spacebar Before/After shortcut
@@ -111,31 +190,113 @@ export function App() {
   const handleCycleSample = () => {
     const next = (sampleIndex + 1) % SAMPLE_IMAGES.length;
     setSampleIndex(next);
-    loadSampleByIndex(next);
+    const sampleItem = buildSampleItem(next);
+    setBatchItems((prev) => {
+      const nonSample = prev.filter((item) => item.source !== 'sample');
+      return [sampleItem, ...nonSample];
+    });
+    setActivePhotoId(sampleItem.id);
   };
 
-  const handleExport = async (options: ExportOptions) => {
-    if (!sourceElement || !imageMeta) return;
+  const handleToggleSelected = useCallback((id: string) => {
+    setBatchItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item))
+    );
+  }, []);
+
+  const handleToggleSelectAll = useCallback(() => {
+    setBatchItems((prev) => {
+      const allSelected = prev.every((item) => item.selected);
+      return prev.map((item) => ({ ...item, selected: !allSelected }));
+    });
+  }, []);
+
+  const handleRemoveBatchItem = useCallback(
+    (id: string) => {
+      setBatchItems((prev) => {
+        const target = prev.find((i) => i.id === id);
+        if (target?.objectUrl) URL.revokeObjectURL(target.objectUrl);
+        const remaining = prev.filter((i) => i.id !== id);
+        if (activePhotoId === id) {
+          setActivePhotoId(remaining[0]?.id ?? null);
+        }
+        return remaining;
+      });
+    },
+    [activePhotoId]
+  );
+
+  const handleExportSingle = async (options: ExportOptions) => {
+    if (!activeItem) return;
     setIsExporting(true);
+    setExportProgress(null);
     try {
       const blob = await exportFullResolutionBlob(
-        sourceElement,
-        imageMeta.width,
-        imageMeta.height,
+        activeItem.element,
+        activeItem.width,
+        activeItem.height,
         adjustments,
         options
       );
       const ext = options.format === 'image/png' ? 'png' : 'jpg';
-      const baseName = imageMeta.name.replace(/\.[^.]+$/, '');
+      const baseName = activeItem.name.replace(/\.[^.]+$/, '');
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${baseName}-chroma90.${ext}`;
+      a.download = `${baseName}-md-editor.${ext}`;
       a.click();
       URL.revokeObjectURL(url);
       setIsExportOpen(false);
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleExportBatchZip = async (options: ExportOptions) => {
+    const targets = selectedBatchItems.length > 0 ? selectedBatchItems : activeItem ? [activeItem] : [];
+    if (targets.length === 0) return;
+
+    setIsExporting(true);
+    setExportProgress({ current: 0, total: targets.length });
+    try {
+      const zip = new JSZip();
+      const ext = options.format === 'image/png' ? 'png' : 'jpg';
+      const usedNames = new Set<string>();
+
+      for (let i = 0; i < targets.length; i++) {
+        const item = targets[i];
+        setExportProgress({ current: i + 1, total: targets.length });
+
+        const blob = await exportFullResolutionBlob(
+          item.element,
+          item.width,
+          item.height,
+          adjustments,
+          options
+        );
+
+        const baseName = item.name.replace(/\.[^.]+$/, '');
+        let fileName = `${baseName}-md-editor.${ext}`;
+        let suffix = 2;
+        while (usedNames.has(fileName)) {
+          fileName = `${baseName}-md-editor-${suffix}.${ext}`;
+          suffix++;
+        }
+        usedNames.add(fileName);
+        zip.file(fileName, blob);
+      }
+
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `md-editor-batch-${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setIsExportOpen(false);
+    } finally {
+      setIsExporting(false);
+      setExportProgress(null);
     }
   };
 
@@ -145,6 +306,7 @@ export function App() {
     <div className="app-shell">
       <TopBar
         imageMeta={imageMeta}
+        selectedBatchCount={selectedBatchItems.length}
         showOriginal={showOriginal}
         splitMode={splitMode}
         isDirty={isDirty}
@@ -162,24 +324,37 @@ export function App() {
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        multiple
         hidden
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) handleLoadFile(file);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length > 0) void handleLoadFiles(files, false);
           e.target.value = '';
         }}
       />
 
       <div className="workspace-body">
-        <ViewportCanvas
-          sourceElement={sourceElement}
-          imageMeta={imageMeta}
-          adjustments={adjustments}
-          showOriginal={showOriginal}
-          splitMode={splitMode}
-          onHoldCompareChange={setHoldOriginal}
-          onFileDrop={handleLoadFile}
-        />
+        <div className="stage-column">
+          <ViewportCanvas
+            sourceElement={activeItem?.element ?? null}
+            imageMeta={imageMeta}
+            adjustments={adjustments}
+            showOriginal={showOriginal}
+            splitMode={splitMode}
+            onHoldCompareChange={setHoldOriginal}
+            onFilesDrop={(files) => void handleLoadFiles(files, false)}
+          />
+
+          <FilmstripBar
+            items={batchItems}
+            activeId={activeItem?.id ?? null}
+            onSelectActive={setActivePhotoId}
+            onToggleSelected={handleToggleSelected}
+            onToggleSelectAll={handleToggleSelectAll}
+            onRemoveItem={handleRemoveBatchItem}
+            onAddPhotosClick={() => fileInputRef.current?.click()}
+          />
+        </div>
 
         <ControlPanel
           adjustments={adjustments}
@@ -188,16 +363,23 @@ export function App() {
           onUpdateAdjustment={updateAdjustment}
           onApplyPreset={applyPreset}
           onSavePresetClick={() => setIsSyncOpen(true)}
-          onDeleteCustomPreset={deleteCustomPreset}
+          onShowRecipeInfo={(preset) => setRecipeInfoPreset(preset)}
+          onDuplicatePreset={(preset) => void duplicatePreset(preset)}
+          onEditCustomPreset={(preset) => setEditingPreset(preset)}
+          onDeleteCustomPreset={(id) => void deleteCustomPreset(id)}
+          onResetBuiltInPreset={resetPresetToDefault}
         />
       </div>
 
       <ExportModal
         isOpen={isExportOpen}
         imageMeta={imageMeta}
+        selectedBatchCount={selectedBatchItems.length}
         isExporting={isExporting}
+        exportProgress={exportProgress}
         onClose={() => setIsExportOpen(false)}
-        onExport={handleExport}
+        onExportSingle={(opts) => void handleExportSingle(opts)}
+        onExportBatchZip={(opts) => void handleExportBatchZip(opts)}
       />
 
       <SyncModal
@@ -215,6 +397,22 @@ export function App() {
         onSyncNow={async () => {
           if (cloudUser) await syncFromCloud(cloudUser);
         }}
+      />
+
+      <RecipeInfoModal
+        preset={recipeInfoPreset}
+        onClose={() => setRecipeInfoPreset(null)}
+        onApply={applyPreset}
+        onDuplicate={(p) => void duplicatePreset(p)}
+        onEdit={(p) => setEditingPreset(p)}
+        onDelete={(id) => void deleteCustomPreset(id)}
+        onResetDefault={resetPresetToDefault}
+      />
+
+      <EditPresetModal
+        preset={editingPreset}
+        onClose={() => setEditingPreset(null)}
+        onSave={updateCustomPreset}
       />
     </div>
   );

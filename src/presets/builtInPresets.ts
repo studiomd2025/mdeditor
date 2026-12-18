@@ -12,6 +12,9 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   chromaTame: 0,
   blackAnchor: 0,
   chromaticAberration: 0,
+  blueCyanPunch: 0,
+  magentaRichness: 0,
+  orangeTame: 0,
 };
 
 export const BUILT_IN_PRESETS: Preset[] = [
@@ -33,6 +36,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 14,
       blackAnchor: 16,
       chromaticAberration: 14,
+      blueCyanPunch: 28,
+      magentaRichness: 16,
+      orangeTame: 14,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -55,6 +61,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 48,
       blackAnchor: 8,
       chromaticAberration: 8,
+      blueCyanPunch: 8,
+      magentaRichness: 6,
+      orangeTame: 32,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -77,6 +86,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 38,
       blackAnchor: 15,
       chromaticAberration: 12,
+      blueCyanPunch: 22,
+      magentaRichness: 14,
+      orangeTame: 26,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -99,8 +111,32 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 18,
       blackAnchor: 20,
       chromaticAberration: 18,
+      blueCyanPunch: 34,
+      magentaRichness: 20,
+      orangeTame: 18,
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
+];
+
+export const ADJUSTMENT_META: {
+  key: keyof EditAdjustments;
+  label: string;
+  bipolar?: boolean;
+}[] = [
+  { key: 'exposure', label: 'Exposure', bipolar: true },
+  { key: 'contrast', label: 'Contrast', bipolar: true },
+  { key: 'saturation', label: 'Saturation', bipolar: true },
+  { key: 'warmth', label: 'Warmth', bipolar: true },
+  { key: 'tint', label: 'Tint', bipolar: true },
+  { key: 'blueCyanPunch', label: 'Blue / Cyan Punch' },
+  { key: 'magentaRichness', label: 'Magenta / Pink Richness' },
+  { key: 'orangeTame', label: 'Orange / Amber Taming' },
+  { key: 'softness', label: 'Softness' },
+  { key: 'grain', label: 'Grain' },
+  { key: 'highlightRolloff', label: 'Highlight Roll-off' },
+  { key: 'chromaTame', label: 'Chroma Taming' },
+  { key: 'blackAnchor', label: 'Black Anchor', bipolar: true },
+  { key: 'chromaticAberration', label: 'Chromatic Aberration' },
 ];
