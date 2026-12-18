@@ -1,13 +1,29 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { CloudUser, Preset, SavedSessionState } from '../types/editor';
-import { normalizeAdjustments, PresetBundle } from './localStorageSync';
+import { BatchPhotoItem } from '../types/editor';
+import { PresetBundle } from './localStorageSync';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
+const SYNC_BUCKET = 'sync-photos';
 let cachedClient: SupabaseClient | null = null;
 
-export function extractErrorMessage(err: unknown, fallback = 'Cloud sync failed'): string {
+export interface HandoffPhotoRecord {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  source: 'upload' | 'sample';
+  selected: boolean;
+  isActive: boolean;
+  storagePath?: string;
+}
+
+export interface HandoffPayload extends PresetBundle {
+  photos?: HandoffPhotoRecord[];
+}
+
+export function extractErrorMessage(err: unknown, fallback = 'Sync failed'): string {
   if (err instanceof Error && err.message) return err.message;
   if (err && typeof err === 'object' && 'message' in err) {
     const msg = (err as { message?: unknown }).message;
@@ -23,144 +39,9 @@ export function isCloudSyncConfigured(): boolean {
 export function getSupabaseClient(): SupabaseClient | null {
   if (!supabaseUrl || !supabaseAnonKey) return null;
   if (!cachedClient) {
-    cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-    });
+    cachedClient = createClient(supabaseUrl, supabaseAnonKey);
   }
   return cachedClient;
-}
-
-export async function getCurrentCloudUser(): Promise<CloudUser | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
-  const { data } = await client.auth.getUser();
-  if (!data.user || !data.user.email) return null;
-  return { id: data.user.id, email: data.user.email };
-}
-
-export async function sendMagicLinkSignIn(email: string): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client) throw new Error('Supabase environment variables are not configured.');
-  const { error } = await client.auth.signInWithOtp({
-    email,
-    options: {
-      emailRedirectTo: window.location.origin,
-    },
-  });
-  if (error) throw error;
-}
-
-export async function signInWithPasswordCloud(email: string, password: string): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client) throw new Error('Supabase environment variables are not configured.');
-  const { error } = await client.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-}
-
-export async function signUpWithPasswordCloud(email: string, password: string): Promise<boolean> {
-  const client = getSupabaseClient();
-  if (!client) throw new Error('Supabase environment variables are not configured.');
-  const { data, error } = await client.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: window.location.origin,
-    },
-  });
-  if (error) throw error;
-  return Boolean(data.session);
-}
-
-export async function signOutCloud(): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client) return;
-  await client.auth.signOut();
-}
-
-export async function fetchCloudPresets(userId: string): Promise<Preset[]> {
-  const client = getSupabaseClient();
-  if (!client) return [];
-
-  const { data, error } = await client
-    .from('user_presets')
-    .select('id, name, description, adjustments, created_at, updated_at')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false });
-
-  if (error) throw error;
-
-  return (data ?? []).map((row) => ({
-    id: row.id as string,
-    name: row.name as string,
-    description: (row.description as string) || '',
-    category: 'custom',
-    adjustments: normalizeAdjustments(row.adjustments),
-    createdAt: row.created_at as string,
-    updatedAt: row.updated_at as string,
-  }));
-}
-
-export async function upsertCloudPreset(userId: string, preset: Preset): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client) return;
-
-  const { error } = await client.from('user_presets').upsert({
-    id: preset.id,
-    user_id: userId,
-    name: preset.name,
-    description: preset.description,
-    adjustments: preset.adjustments,
-    created_at: preset.createdAt,
-    updated_at: preset.updatedAt,
-  });
-  if (error) throw error;
-}
-
-export async function deleteCloudPreset(userId: string, presetId: string): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client) return;
-
-  const { error } = await client
-    .from('user_presets')
-    .delete()
-    .eq('user_id', userId)
-    .eq('id', presetId);
-  if (error) throw error;
-}
-
-export async function upsertCloudSession(userId: string, session: SavedSessionState): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client) return;
-
-  const { error } = await client.from('user_editor_state').upsert({
-    user_id: userId,
-    active_preset_id: session.activePresetId,
-    adjustments: session.adjustments,
-    updated_at: session.updatedAt,
-  });
-  if (error) throw error;
-}
-
-export async function fetchCloudSession(userId: string): Promise<SavedSessionState | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
-
-  const { data, error } = await client
-    .from('user_editor_state')
-    .select('active_preset_id, adjustments, updated_at')
-    .eq('user_id', userId)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data) return null;
-  return {
-    activePresetId: (data.active_preset_id as string | null) ?? null,
-    adjustments: normalizeAdjustments(data.adjustments),
-    updatedAt: data.updated_at as string,
-  };
 }
 
 function generateShortSyncCode(): string {
@@ -192,39 +73,147 @@ export function decodePortableSyncToken(token: string): string {
   return new TextDecoder().decode(bytes);
 }
 
+async function batchItemToBlob(item: BatchPhotoItem): Promise<Blob> {
+  if (item.file) return item.file;
+  const c = document.createElement('canvas');
+  c.width = item.width;
+  c.height = item.height;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(item.element, 0, 0, item.width, item.height);
+  }
+  return await new Promise<Blob>((resolve, reject) => {
+    c.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error(`Failed to encode ${item.name}`))),
+      'image/jpeg',
+      0.92
+    );
+  });
+}
+
 /**
- * Publishes current presets & edit state to Supabase `sync_snapshots` under a short code,
- * falling back to a self-contained `MD1:...` portable token if the table isn't created yet.
+ * Publishes current recipes, slider progress, AND uploaded photos to Supabase (`sync_snapshots` + `sync-photos`)
+ * without requiring any login. Falls back to an offline `MD1:` code (recipes + progress) if Supabase isn't ready.
  */
-export async function createCloudSyncCode(
-  bundle: PresetBundle
-): Promise<{ code: string; mode: 'cloud' | 'portable' }> {
+export async function createCloudHandoff(
+  bundle: PresetBundle,
+  options: {
+    items: BatchPhotoItem[];
+    activePhotoId: string | null;
+    includePhotos: boolean;
+  }
+): Promise<{
+  code: string;
+  mode: 'cloud' | 'portable';
+  uploadedPhotos: number;
+  photoWarning?: string;
+}> {
   const client = getSupabaseClient();
-  if (client) {
-    const code = generateShortSyncCode();
-    const { error } = await client.from('sync_snapshots').insert({
-      code,
-      payload: bundle,
-    });
-    if (!error) {
-      return { code, mode: 'cloud' };
+  if (!client) {
+    return {
+      code: encodePortableSyncToken(bundle),
+      mode: 'portable',
+      uploadedPhotos: 0,
+    };
+  }
+
+  const code = generateShortSyncCode();
+  const photoRecords: HandoffPhotoRecord[] = [];
+  let uploadedPhotos = 0;
+  let photoWarning: string | undefined;
+
+  for (let i = 0; i < options.items.length; i++) {
+    const item = options.items[i];
+    const isActive = item.id === options.activePhotoId;
+
+    if (item.source === 'sample') {
+      photoRecords.push({
+        id: item.id,
+        name: item.name,
+        width: item.width,
+        height: item.height,
+        source: 'sample',
+        selected: item.selected,
+        isActive,
+      });
+      continue;
+    }
+
+    if (!options.includePhotos) continue;
+
+    try {
+      const blob = await batchItemToBlob(item);
+      const safeName = item.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const storagePath = `${code}/${i}-${safeName}`;
+      const { error: uploadErr } = await client.storage
+        .from(SYNC_BUCKET)
+        .upload(storagePath, blob, {
+          contentType: blob.type || 'image/jpeg',
+          upsert: true,
+        });
+
+      if (uploadErr) {
+        photoWarning = uploadErr.message;
+      } else {
+        uploadedPhotos++;
+        photoRecords.push({
+          id: item.id,
+          name: item.name,
+          width: item.width,
+          height: item.height,
+          source: 'upload',
+          selected: item.selected,
+          isActive,
+          storagePath,
+        });
+      }
+    } catch (err) {
+      photoWarning = extractErrorMessage(err, 'Photo upload failed');
     }
   }
+
+  const payload: HandoffPayload = {
+    ...bundle,
+    photos: photoRecords,
+  };
+
+  const { error } = await client.from('sync_snapshots').insert({
+    code,
+    payload,
+  });
+
+  if (error) {
+    return {
+      code: encodePortableSyncToken(bundle),
+      mode: 'portable',
+      uploadedPhotos: 0,
+      photoWarning: error.message,
+    };
+  }
+
   return {
-    code: encodePortableSyncToken(bundle),
-    mode: 'portable',
+    code,
+    mode: 'cloud',
+    uploadedPhotos,
+    photoWarning,
   };
 }
 
-export async function fetchCloudSyncSnapshot(codeOrToken: string): Promise<string> {
+export async function fetchCloudHandoff(codeOrToken: string): Promise<{
+  bundleJson: string;
+  photos: HandoffPhotoRecord[];
+}> {
   const trimmed = codeOrToken.trim();
   if (trimmed.startsWith('MD1:')) {
-    return decodePortableSyncToken(trimmed);
+    return {
+      bundleJson: decodePortableSyncToken(trimmed),
+      photos: [],
+    };
   }
 
   const client = getSupabaseClient();
   if (!client) {
-    throw new Error('Supabase is not configured. Paste an MD1: portable sync code or JSON instead.');
+    throw new Error('Supabase is not configured. Paste an MD1: portable code or JSON instead.');
   }
 
   const normalized = trimmed.toUpperCase();
@@ -238,5 +227,17 @@ export async function fetchCloudSyncSnapshot(codeOrToken: string): Promise<strin
   if (!data?.payload) {
     throw new Error(`Sync code "${normalized}" was not found.`);
   }
-  return JSON.stringify(data.payload);
+
+  const payload = data.payload as HandoffPayload;
+  return {
+    bundleJson: JSON.stringify(payload),
+    photos: Array.isArray(payload.photos) ? payload.photos : [],
+  };
+}
+
+export function getSyncPhotoPublicUrl(storagePath: string): string | null {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data } = client.storage.from(SYNC_BUCKET).getPublicUrl(storagePath);
+  return data.publicUrl;
 }

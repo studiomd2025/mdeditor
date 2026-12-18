@@ -14,6 +14,7 @@ import { loadSampleImageElement, SAMPLE_IMAGES } from './engine/sampleGenerator'
 import { exportFullResolutionBlob } from './engine/webglRenderer';
 import { usePhotoEditor } from './hooks/usePhotoEditor';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { getSyncPhotoPublicUrl, HandoffPhotoRecord } from './sync/supabaseSync';
 import { BatchPhotoItem, ExportOptions, ImageMetadata, Preset } from './types/editor';
 
 function createThumbnailDataUrl(
@@ -51,6 +52,7 @@ function loadFileAsBatchItem(file: File): Promise<BatchPhotoItem> {
         thumbnailUrl: createThumbnailDataUrl(img, img.naturalWidth, img.naturalHeight),
         selected: true,
         objectUrl,
+        file,
       });
     };
     img.onerror = () => {
@@ -58,6 +60,31 @@ function loadFileAsBatchItem(file: File): Promise<BatchPhotoItem> {
       reject(new Error(`Could not decode ${file.name}`));
     };
     img.src = objectUrl;
+  });
+}
+
+function loadRemoteUrlAsBatchItem(record: HandoffPhotoRecord, url: string): Promise<BatchPhotoItem> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      resolve({
+        id: record.id,
+        name: record.name,
+        width: img.naturalWidth || record.width,
+        height: img.naturalHeight || record.height,
+        source: 'upload',
+        element: img,
+        thumbnailUrl: createThumbnailDataUrl(
+          img,
+          img.naturalWidth || record.width,
+          img.naturalHeight || record.height
+        ),
+        selected: record.selected,
+      });
+    };
+    img.onerror = () => reject(new Error(`Could not load synced photo ${record.name}`));
+    img.src = url;
   });
 }
 
@@ -75,10 +102,7 @@ export function App() {
     undo,
     redo,
     jumpToHistory,
-    cloudAvailable,
-    cloudUser,
     syncStatus,
-    syncMessage,
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
@@ -93,13 +117,8 @@ export function App() {
     resetPresetToDefault,
     exportPresetsJson,
     importPresetsJson,
-    requestCloudSignIn,
-    requestPasswordSignIn,
-    requestPasswordSignUp,
-    generateSyncCode,
-    applySyncCode,
-    logoutCloud,
-    syncFromCloud,
+    createHandoff,
+    loadHandoff,
   } = usePhotoEditor();
 
   const {
@@ -153,6 +172,11 @@ export function App() {
     [batchItems]
   );
 
+  const uploadedPhotoCount = useMemo(
+    () => batchItems.filter((item) => item.source === 'upload').length,
+    [batchItems]
+  );
+
   const buildSampleItem = useCallback(async (idx: number): Promise<BatchPhotoItem> => {
     const spec = SAMPLE_IMAGES[idx % SAMPLE_IMAGES.length];
     const loaded = await loadSampleImageElement(spec);
@@ -168,14 +192,90 @@ export function App() {
     };
   }, []);
 
-  // Load initial testable sample on mount and clean up object URLs on unmount
+  const handleLoadHandoffCode = useCallback(
+    async (codeOrToken: string): Promise<{ presetCount: number; photoCount: number }> => {
+      const { presetCount, photos } = await loadHandoff(codeOrToken);
+      if (photos.length === 0) {
+        return { presetCount, photoCount: 0 };
+      }
+
+      const restored: BatchPhotoItem[] = [];
+      let nextActiveId: string | null = null;
+
+      for (const rec of photos) {
+        if (rec.source === 'sample') {
+          const idx = Math.max(
+            0,
+            SAMPLE_IMAGES.findIndex((s) => `sample-${s.id}` === rec.id)
+          );
+          const sample = await buildSampleItem(idx);
+          sample.selected = rec.selected;
+          restored.push(sample);
+          if (rec.isActive) nextActiveId = sample.id;
+        } else if (rec.storagePath) {
+          const publicUrl = getSyncPhotoPublicUrl(rec.storagePath);
+          if (publicUrl) {
+            try {
+              const item = await loadRemoteUrlAsBatchItem(rec, publicUrl);
+              restored.push(item);
+              if (rec.isActive) nextActiveId = item.id;
+            } catch {
+              // Skip failed remote image without blocking rest of handoff
+            }
+          }
+        }
+      }
+
+      if (restored.length > 0) {
+        for (const old of batchItemsRef.current) {
+          if (old.objectUrl) URL.revokeObjectURL(old.objectUrl);
+        }
+        setBatchItems(restored);
+        setActivePhotoId(nextActiveId ?? restored[0].id);
+      }
+
+      return { presetCount, photoCount: restored.length };
+    },
+    [buildSampleItem, loadHandoff]
+  );
+
+  // Load initial testable sample (and auto-apply ?sync=CODE if launched from a handoff link)
   useEffect(() => {
     let cancelled = false;
-    void buildSampleItem(0).then((initial) => {
-      if (cancelled) return;
-      setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
-      setActivePhotoId((prev) => prev ?? initial.id);
-    });
+    const params = new URLSearchParams(window.location.search);
+    const syncParam = params.get('sync');
+
+    if (syncParam) {
+      void handleLoadHandoffCode(syncParam)
+        .then((res) => {
+          const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+          window.history.replaceState({}, '', cleanUrl);
+          if (!cancelled && res.photoCount === 0) {
+            void buildSampleItem(0).then((initial) => {
+              if (!cancelled) {
+                setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
+                setActivePhotoId((prev) => prev ?? initial.id);
+              }
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            void buildSampleItem(0).then((initial) => {
+              if (!cancelled) {
+                setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
+                setActivePhotoId((prev) => prev ?? initial.id);
+              }
+            });
+          }
+        });
+    } else {
+      void buildSampleItem(0).then((initial) => {
+        if (cancelled) return;
+        setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
+        setActivePhotoId((prev) => prev ?? initial.id);
+      });
+    }
 
     return () => {
       cancelled = true;
@@ -183,7 +283,7 @@ export function App() {
         if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
       }
     };
-  }, [buildSampleItem]);
+  }, [buildSampleItem, handleLoadHandoffCode]);
 
   const handleLoadFiles = useCallback(async (files: File[], appendOnly = false) => {
     if (files.length === 0) return;
@@ -444,23 +544,19 @@ export function App() {
 
       <SyncModal
         isOpen={isSyncOpen}
-        cloudAvailable={cloudAvailable}
-        cloudUser={cloudUser}
-        syncStatus={syncStatus}
-        syncMessage={syncMessage}
+        uploadedPhotoCount={uploadedPhotoCount}
         onClose={() => setIsSyncOpen(false)}
         onSavePreset={saveCustomPreset}
         onExportJson={exportPresetsJson}
         onImportJson={importPresetsJson}
-        onGenerateSyncCode={generateSyncCode}
-        onApplySyncCode={applySyncCode}
-        onRequestSignIn={requestCloudSignIn}
-        onPasswordSignIn={requestPasswordSignIn}
-        onPasswordSignUp={requestPasswordSignUp}
-        onSignOut={logoutCloud}
-        onSyncNow={async () => {
-          if (cloudUser) await syncFromCloud(cloudUser);
-        }}
+        onGenerateHandoff={(includePhotos) =>
+          createHandoff({
+            items: batchItems,
+            activePhotoId: activeItem?.id ?? null,
+            includePhotos,
+          })
+        }
+        onLoadHandoff={handleLoadHandoffCode}
       />
 
       <RecipeInfoModal

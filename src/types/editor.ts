@@ -114,6 +114,7 @@ export interface BatchPhotoItem {
   thumbnailUrl: string;
   selected: boolean;
   objectUrl?: string;
+  file?: File;
 }
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
