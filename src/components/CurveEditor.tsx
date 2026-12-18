@@ -22,6 +22,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({ curves, onChangeChanne
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const lastPointTapRef = useRef<{ time: number; idx: number } | null>(null);
 
   const activePoints = curves[channel];
   const activeColor = CHANNELS.find((c) => c.key === channel)?.color ?? '#eef2f6';
@@ -49,13 +50,32 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({ curves, onChangeChanne
     return { x, y };
   };
 
+  const handleResetOrRemovePoint = (idx: number) => {
+    if (idx === 0) {
+      const next = activePoints.map((p, i) => (i === 0 ? { x: 0, y: 0 } : { ...p }));
+      onChangeChannel(channel, next);
+      setSelectedIdx(0);
+      return;
+    }
+    if (idx === activePoints.length - 1) {
+      const last = activePoints.length - 1;
+      const next = activePoints.map((p, i) => (i === last ? { x: 1, y: 1 } : { ...p }));
+      onChangeChannel(channel, next);
+      setSelectedIdx(last);
+      return;
+    }
+    const next = activePoints.filter((_, i) => i !== idx);
+    onChangeChannel(channel, next);
+    setSelectedIdx(null);
+  };
+
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     const pt = getNormalizedCoords(e.clientX, e.clientY);
     if (!pt) return;
 
-    // Hit-test existing control points (generous touch radius)
+    // Hit-test existing control points (generous touch/mouse radius)
     let hitIndex = -1;
-    let bestDist = 0.085;
+    let bestDist = 0.095;
     activePoints.forEach((p, idx) => {
       const d = Math.hypot(p.x - pt.x, p.y - pt.y);
       if (d < bestDist) {
@@ -65,11 +85,22 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({ curves, onChangeChanne
     });
 
     if (hitIndex !== -1) {
+      const now = Date.now();
+      const prevTap = lastPointTapRef.current;
+      if (prevTap && prevTap.idx === hitIndex && now - prevTap.time < 320) {
+        lastPointTapRef.current = null;
+        setDragIdx(null);
+        handleResetOrRemovePoint(hitIndex);
+        return;
+      }
+      lastPointTapRef.current = { time: now, idx: hitIndex };
       setSelectedIdx(hitIndex);
       setDragIdx(hitIndex);
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
+
+    lastPointTapRef.current = null;
 
     // Add new interior point (max 8 points)
     if (activePoints.length >= 8) return;
@@ -239,7 +270,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({ curves, onChangeChanne
                 strokeWidth="2"
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  handleRemovePoint(idx);
+                  handleResetOrRemovePoint(idx);
                 }}
               />
             );
@@ -247,7 +278,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({ curves, onChangeChanne
         </svg>
       </div>
       <div className="curve-footnote">
-        Tap grid to add point · Drag to shape · Double-tap point to remove
+        Tap grid to add point · Drag to shape · Double-click point to reset
       </div>
     </div>
   );
