@@ -656,15 +656,83 @@ h4,
   color: var(--accent-bright);
 }
 
-/* CONTROL PANEL (DESKTOP SIDEBAR) */
+/* CONTROL PANEL (DESKTOP RESIZABLE SIDEBAR) */
 .control-panel {
-  width: 365px;
-  min-width: 365px;
+  position: relative;
+  width: var(--desktop-sidebar-width, 365px);
+  min-width: var(--desktop-sidebar-width, 365px);
   background: var(--bg-panel);
   border-left: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.control-panel.is-sidebar-collapsed .panel-scroll {
+  display: none;
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 10px;
+  z-index: 25;
+  cursor: ew-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+}
+
+.sidebar-grip {
+  width: 3px;
+  height: 38px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.12s ease, height 0.12s ease;
+}
+
+.sidebar-resizer:hover .sidebar-grip,
+.sidebar-resizer:active .sidebar-grip {
+  background: var(--accent-bright);
+  height: 54px;
+}
+
+.sidebar-collapse-btn {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.sidebar-collapse-btn:hover {
+  color: var(--accent-bright);
+  border-color: var(--accent);
+}
+
+.control-panel.is-sidebar-collapsed .sidebar-resizer {
+  left: 0;
+  width: 100%;
+  cursor: pointer;
+}
+
+.control-panel.is-sidebar-collapsed .sidebar-grip {
+  display: none;
 }
 
 .mobile-tabs {
@@ -1777,6 +1845,14 @@ h4,
     max-height: 72dvh;
     border-left: none;
     overflow: hidden;
+  }
+
+  .sidebar-resizer {
+    display: none;
+  }
+
+  .control-panel.is-sidebar-collapsed .panel-scroll {
+    display: flex;
   }
 
   .control-panel.is-collapsed .panel-scroll {

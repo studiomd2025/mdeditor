@@ -4,6 +4,7 @@ import {
   Aperture,
   BookmarkPlus,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   CircleDot,
@@ -59,6 +60,7 @@ type MobileTab = 'looks' | 'color' | 'grade' | 'optics' | 'desynth';
 type LooksViewMode = 'grid' | 'list';
 
 const LOOKS_VIEW_KEY = 'mdeditor.looksViewMode.v1';
+const SIDEBAR_WIDTH_KEY = 'mdeditor.sidebarWidth.v1';
 
 function loadInitialLooksViewMode(): LooksViewMode {
   try {
@@ -66,6 +68,16 @@ function loadInitialLooksViewMode(): LooksViewMode {
   } catch {
     return 'grid';
   }
+}
+
+function loadInitialSidebarWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    if (Number.isFinite(raw) && raw >= 260 && raw <= 580) return raw;
+  } catch {
+    // Ignore storage failures
+  }
+  return 365;
 }
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
@@ -107,12 +119,42 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const lastOpenHeightRef = useRef<number>(270);
   const dragResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
+  // Resizable right sidebar width for desktop layout (> 900px)
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => loadInitialSidebarWidth());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const dragSidebarRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
   const builtIn = presets.filter((p) => p.category === 'built-in');
   const custom = presets.filter((p) => p.category === 'custom');
 
   const isCollapsed = panelHeight <= 72;
   const minPanelHeight = 56;
   const getMaxPanelHeight = () => Math.max(240, Math.round(window.innerHeight * 0.72));
+
+  const handleSidebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('.sidebar-collapse-btn')) return;
+    if (sidebarCollapsed) return;
+    dragSidebarRef.current = { startX: e.clientX, startWidth: sidebarWidth };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSidebarPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragSidebarRef.current) return;
+    const dx = dragSidebarRef.current.startX - e.clientX;
+    const maxW = Math.min(580, Math.round(window.innerWidth * 0.56));
+    const next = Math.min(maxW, Math.max(260, Math.round(dragSidebarRef.current.startWidth + dx)));
+    setSidebarWidth(next);
+  };
+
+  const handleSidebarPointerUp = () => {
+    if (!dragSidebarRef.current) return;
+    dragSidebarRef.current = null;
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('.sheet-collapse-btn')) return;
@@ -162,9 +204,35 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
   return (
     <aside
-      className={`control-panel ${isCollapsed ? 'is-collapsed' : ''}`}
-      style={{ '--mobile-panel-height': `${panelHeight}px` } as React.CSSProperties}
+      className={`control-panel ${isCollapsed ? 'is-collapsed' : ''} ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''}`}
+      style={
+        {
+          '--mobile-panel-height': `${panelHeight}px`,
+          '--desktop-sidebar-width': `${sidebarCollapsed ? 28 : sidebarWidth}px`,
+        } as React.CSSProperties
+      }
     >
+      {/* Desktop draggable left-edge resizer + collapse button */}
+      <div
+        className="sidebar-resizer"
+        onPointerDown={handleSidebarPointerDown}
+        onPointerMove={handleSidebarPointerMove}
+        onPointerUp={handleSidebarPointerUp}
+        onPointerCancel={handleSidebarPointerUp}
+        onDoubleClick={() => setSidebarCollapsed((v) => !v)}
+        title="Drag left/right to resize sidebar (or double-click to collapse)"
+      >
+        <div className="sidebar-grip" />
+        <button
+          type="button"
+          className="sidebar-collapse-btn"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar to expand photo'}
+          title={sidebarCollapsed ? 'Show controls sidebar' : 'Collapse sidebar to expand photo'}
+        >
+          {sidebarCollapsed ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+        </button>
+      </div>
       {/* Mobile/stacked draggable resize handle */}
       <div
         className="sheet-resizer"

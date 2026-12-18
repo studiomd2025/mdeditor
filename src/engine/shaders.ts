@@ -278,10 +278,10 @@ vec2 applyLensDistortion(vec2 uv, float k) {
   if (abs(k) <= 0.001) return uv;
   vec2 centered = uv - vec2(0.5);
   float r2 = dot(centered, centered);
-  // Subtle zoom compensation for barrel (+) so corners stay cleanly framed
-  float comp = k > 0.0 ? (1.0 - k * 0.22) : (1.0 + abs(k) * 0.06);
-  vec2 distorted = centered * comp * (1.0 + k * r2 * 0.95);
-  return distorted + vec2(0.5);
+  // Auto-crop scale so every point stays inside [0, 1] with zero black corners/borders
+  float comp = k > 0.0 ? (1.0 / (1.0 + k * 0.505)) : (1.0 / (1.0 + k * 0.255));
+  vec2 distorted = centered * comp * (1.0 + k * r2);
+  return clamp(distorted + vec2(0.5), vec2(0.0), vec2(1.0));
 }
 
 vec3 applyHalationBloom(vec2 uv, vec3 baseCol, float halation) {
