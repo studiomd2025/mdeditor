@@ -8,8 +8,8 @@ export interface SampleImageSpec {
 export const SAMPLE_IMAGES: SampleImageSpec[] = [
   {
     id: '1990-raw-portrait',
-    label: '1990 Raw Portrait',
-    subtitle: '1990 street styling captured on a clean ungraded 2026 sensor (4:3)',
+    label: '1990 Studio Portrait',
+    subtitle: '1990 plain-studio portrait on a clean ungraded 2026 sensor (4:3)',
     url: '/samples/sample-portrait-1990.jpg',
   },
   {

@@ -737,7 +737,68 @@ h4,
   background: var(--bg-hover);
 }
 
-/* PRESET CARDS */
+/* PRESET CARDS & VIEW MODE */
+.looks-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.view-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  padding: 2px;
+  gap: 2px;
+}
+
+.view-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 20px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.view-mode-btn:hover {
+  color: var(--text-primary);
+}
+
+.view-mode-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+.looks-scroll-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 410px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.looks-scroll-area::-webkit-scrollbar {
+  width: 4px;
+}
+.looks-scroll-area::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-xs);
+}
+
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .preset-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -767,15 +828,51 @@ h4,
 
 .preset-card-main {
   text-align: left;
-  padding: 9px 9px 6px;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 4px;
   width: 100%;
+}
+
+.preset-thumb-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #0a0c10;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.preset-thumb-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.preset-thumb-active-pill {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 2px 5px;
+  border-radius: var(--radius-xs);
+  background: rgba(9, 11, 14, 0.85);
+  border: 1px solid var(--accent);
+  color: var(--accent-bright);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.preset-card-body {
+  padding: 7px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .preset-card-top {
@@ -1789,6 +1886,12 @@ h4,
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     padding: 12px 14px 32px;
+  }
+
+  .looks-scroll-area {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
 
   .mobile-hidden {

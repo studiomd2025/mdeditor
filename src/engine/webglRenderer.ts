@@ -1,4 +1,4 @@
-import { EditAdjustments, ExportOptions } from '../types/editor';
+import { EditAdjustments, ExportOptions, Preset } from '../types/editor';
 import { buildCurveLutRgba } from './curveLut';
 import { FRAGMENT_SHADER_SOURCE, VERTEX_SHADER_SOURCE } from './shaders';
 
@@ -351,4 +351,47 @@ export async function exportFullResolutionBlob(
   } finally {
     renderer.dispose();
   }
+}
+
+/**
+ * Renders 4:3 preview thumbnails for a list of presets using a single offscreen WebGL2 context.
+ */
+export function renderPresetPreviewThumbnails(
+  sourceImage: HTMLImageElement | HTMLCanvasElement,
+  presets: Preset[],
+  thumbWidth = 240,
+  thumbHeight = 180
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (presets.length === 0) return result;
+
+  // Downscale source into a small 2D canvas first so WebGL sampling is crisp and instant
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = thumbWidth;
+  srcCanvas.height = thumbHeight;
+  const ctx = srcCanvas.getContext('2d');
+  if (!ctx) return result;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sourceImage, 0, 0, thumbWidth, thumbHeight);
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = thumbWidth;
+  offscreen.height = thumbHeight;
+
+  const renderer = new WebGLPhotoRenderer(offscreen);
+  try {
+    renderer.setImage(srcCanvas, thumbWidth, thumbHeight);
+    for (const preset of presets) {
+      renderer.render(preset.adjustments, {
+        bypass: false,
+        splitX: 0,
+        targetWidth: thumbWidth,
+        targetHeight: thumbHeight,
+      });
+      result[preset.id] = offscreen.toDataURL('image/jpeg', 0.84);
+    }
+  } finally {
+    renderer.dispose();
+  }
+  return result;
 }

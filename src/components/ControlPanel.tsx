@@ -10,6 +10,8 @@ import {
   Copy,
   Film,
   Info,
+  LayoutGrid,
+  List,
   Palette,
   Pencil,
   RotateCcw,
@@ -18,6 +20,7 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react';
+import { useLookPreviews } from '../hooks/useLookPreviews';
 import {
   OPTICS_ERA_PRESETS,
   OpticsEraPreset,
@@ -53,6 +56,17 @@ interface ControlPanelProps {
 }
 
 type MobileTab = 'looks' | 'color' | 'grade' | 'optics' | 'desynth';
+type LooksViewMode = 'grid' | 'list';
+
+const LOOKS_VIEW_KEY = 'mdeditor.looksViewMode.v1';
+
+function loadInitialLooksViewMode(): LooksViewMode {
+  try {
+    return localStorage.getItem(LOOKS_VIEW_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   adjustments,
@@ -71,10 +85,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onResetBuiltInPreset,
 }) => {
   const [mobileTab, setMobileTab] = useState<MobileTab>('looks');
+  const [looksViewMode, setLooksViewMode] = useState<LooksViewMode>(() => loadInitialLooksViewMode());
   const [biasExpanded, setBiasExpanded] = useState(true);
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
+
+  const lookPreviews = useLookPreviews(presets);
+
+  const handleSetLooksViewMode = (mode: LooksViewMode) => {
+    setLooksViewMode(mode);
+    try {
+      localStorage.setItem(LOOKS_VIEW_KEY, mode);
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   // Resizable bottom drawer height for stacked / mobile layout (<= 900px)
   const [panelHeight, setPanelHeight] = useState<number>(270);
@@ -221,89 +247,63 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           <div className="section-header">
             <div className="section-title-group">
               <Film size={13} />
-              <h2>Signature Looks</h2>
+              <h2>Looks ({presets.length})</h2>
             </div>
-            <button
-              type="button"
-              className="mini-action-btn"
-              onClick={onSavePresetClick}
-              title="Save current settings as a custom look"
-            >
-              <BookmarkPlus size={12} />
-              <span>SAVE LOOK</span>
-            </button>
+
+            <div className="looks-header-controls">
+              <div className="view-mode-switch" role="group" aria-label="Looks view mode">
+                <button
+                  type="button"
+                  className={`view-mode-btn ${looksViewMode === 'grid' ? 'is-active' : ''}`}
+                  onClick={() => handleSetLooksViewMode('grid')}
+                  title="Grid view with 4:3 portrait previews"
+                  aria-label="Grid view"
+                  aria-pressed={looksViewMode === 'grid'}
+                >
+                  <LayoutGrid size={12} />
+                </button>
+                <button
+                  type="button"
+                  className={`view-mode-btn ${looksViewMode === 'list' ? 'is-active' : ''}`}
+                  onClick={() => handleSetLooksViewMode('list')}
+                  title="Compact list view (no previews)"
+                  aria-label="List view"
+                  aria-pressed={looksViewMode === 'list'}
+                >
+                  <List size={12} />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="mini-action-btn"
+                onClick={onSavePresetClick}
+                title="Save current settings as a custom look"
+              >
+                <BookmarkPlus size={12} />
+                <span>SAVE</span>
+              </button>
+            </div>
           </div>
 
-          <div className="preset-grid">
-            {builtIn.map((preset) => {
-              const active = activePresetId === preset.id;
-              return (
-                <div key={preset.id} className={`preset-card ${active ? 'is-active' : ''}`}>
-                  <button
-                    type="button"
-                    className="preset-card-main"
-                    onClick={() => onApplyPreset(preset)}
-                    title={preset.description}
-                  >
-                    <div className="preset-card-top">
-                      <span className="preset-name">{preset.name}</span>
-                      {active && <span className="preset-dot" />}
-                    </div>
-                    <p className="preset-desc">{preset.description}</p>
-                  </button>
+          <div className="looks-scroll-area">
+            <div className={looksViewMode === 'grid' ? 'preset-grid' : 'preset-list'}>
+              {builtIn.map((preset) => {
+                const active = activePresetId === preset.id;
+                const previewSrc = lookPreviews[preset.id] || '/samples/sample-portrait-1990.jpg';
 
-                  <div className="preset-card-actions">
-                    <button
-                      type="button"
-                      className="card-icon-btn"
-                      onClick={() => onShowRecipeInfo(preset)}
-                      title="Recipe Info"
-                      aria-label={`Recipe info for ${preset.name}`}
-                    >
-                      <Info size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="card-icon-btn"
-                      onClick={() => onDuplicatePreset(preset)}
-                      title="Duplicate to Custom Looks"
-                      aria-label={`Duplicate ${preset.name}`}
-                    >
-                      <Copy size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="card-icon-btn"
-                      onClick={() => onResetBuiltInPreset(preset)}
-                      title="Reset to default recipe"
-                      aria-label={`Reset ${preset.name} to default`}
-                    >
-                      <RotateCcw size={12} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {custom.length > 0 && (
-            <div className="custom-presets-block">
-              <div className="subsection-label">CUSTOM RECIPES ({custom.length})</div>
-              <div className="custom-preset-stack">
-                {custom.map((preset) => {
-                  const active = activePresetId === preset.id;
+                if (looksViewMode === 'list') {
                   return (
                     <div key={preset.id} className={`custom-preset-row ${active ? 'is-active' : ''}`}>
                       <button
                         type="button"
                         className="custom-preset-apply"
                         onClick={() => onApplyPreset(preset)}
-                        title={preset.description || preset.name}
+                        title={preset.description}
                       >
                         <span className="custom-preset-name">{preset.name}</span>
                         {active && <span className="preset-dot" />}
                       </button>
-
                       <div className="custom-preset-actions">
                         <button
                           type="button"
@@ -317,37 +317,218 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                         <button
                           type="button"
                           className="card-icon-btn"
-                          onClick={() => onEditCustomPreset(preset)}
-                          title="Edit look"
-                          aria-label={`Edit ${preset.name}`}
-                        >
-                          <Pencil size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="card-icon-btn"
                           onClick={() => onDuplicatePreset(preset)}
-                          title="Duplicate look"
+                          title="Duplicate to Custom Looks"
                           aria-label={`Duplicate ${preset.name}`}
                         >
                           <Copy size={12} />
                         </button>
                         <button
                           type="button"
-                          className="card-icon-btn danger"
-                          onClick={() => onDeleteCustomPreset(preset.id)}
-                          title="Delete look"
-                          aria-label={`Delete ${preset.name}`}
+                          className="card-icon-btn"
+                          onClick={() => onResetBuiltInPreset(preset)}
+                          title="Reset to default recipe"
+                          aria-label={`Reset ${preset.name} to default`}
                         >
-                          <Trash2 size={12} />
+                          <RotateCcw size={12} />
                         </button>
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                }
+
+                return (
+                  <div key={preset.id} className={`preset-card ${active ? 'is-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="preset-card-main"
+                      onClick={() => onApplyPreset(preset)}
+                      title={preset.description}
+                    >
+                      <div className="preset-thumb-box">
+                        <img
+                          src={previewSrc}
+                          alt={`${preset.name} preview`}
+                          loading="lazy"
+                        />
+                        {active && <span className="preset-thumb-active-pill">ACTIVE</span>}
+                      </div>
+                      <div className="preset-card-body">
+                        <div className="preset-card-top">
+                          <span className="preset-name">{preset.name}</span>
+                          {active && <span className="preset-dot" />}
+                        </div>
+                        <p className="preset-desc">{preset.description}</p>
+                      </div>
+                    </button>
+
+                    <div className="preset-card-actions">
+                      <button
+                        type="button"
+                        className="card-icon-btn"
+                        onClick={() => onShowRecipeInfo(preset)}
+                        title="Recipe Info"
+                        aria-label={`Recipe info for ${preset.name}`}
+                      >
+                        <Info size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="card-icon-btn"
+                        onClick={() => onDuplicatePreset(preset)}
+                        title="Duplicate to Custom Looks"
+                        aria-label={`Duplicate ${preset.name}`}
+                      >
+                        <Copy size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="card-icon-btn"
+                        onClick={() => onResetBuiltInPreset(preset)}
+                        title="Reset to default recipe"
+                        aria-label={`Reset ${preset.name} to default`}
+                      >
+                        <RotateCcw size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          )}
+
+            {custom.length > 0 && (
+              <div className="custom-presets-block">
+                <div className="subsection-label">CUSTOM RECIPES ({custom.length})</div>
+                <div className={looksViewMode === 'grid' ? 'preset-grid' : 'custom-preset-stack'}>
+                  {custom.map((preset) => {
+                    const active = activePresetId === preset.id;
+                    const previewSrc = lookPreviews[preset.id] || '/samples/sample-portrait-1990.jpg';
+
+                    if (looksViewMode === 'list') {
+                      return (
+                        <div key={preset.id} className={`custom-preset-row ${active ? 'is-active' : ''}`}>
+                          <button
+                            type="button"
+                            className="custom-preset-apply"
+                            onClick={() => onApplyPreset(preset)}
+                            title={preset.description || preset.name}
+                          >
+                            <span className="custom-preset-name">{preset.name}</span>
+                            {active && <span className="preset-dot" />}
+                          </button>
+
+                          <div className="custom-preset-actions">
+                            <button
+                              type="button"
+                              className="card-icon-btn"
+                              onClick={() => onShowRecipeInfo(preset)}
+                              title="Recipe Info"
+                              aria-label={`Recipe info for ${preset.name}`}
+                            >
+                              <Info size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="card-icon-btn"
+                              onClick={() => onEditCustomPreset(preset)}
+                              title="Edit look"
+                              aria-label={`Edit ${preset.name}`}
+                            >
+                              <Pencil size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="card-icon-btn"
+                              onClick={() => onDuplicatePreset(preset)}
+                              title="Duplicate look"
+                              aria-label={`Duplicate ${preset.name}`}
+                            >
+                              <Copy size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="card-icon-btn danger"
+                              onClick={() => onDeleteCustomPreset(preset.id)}
+                              title="Delete look"
+                              aria-label={`Delete ${preset.name}`}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div key={preset.id} className={`preset-card ${active ? 'is-active' : ''}`}>
+                        <button
+                          type="button"
+                          className="preset-card-main"
+                          onClick={() => onApplyPreset(preset)}
+                          title={preset.description || preset.name}
+                        >
+                          <div className="preset-thumb-box">
+                            <img
+                              src={previewSrc}
+                              alt={`${preset.name} preview`}
+                              loading="lazy"
+                            />
+                            {active && <span className="preset-thumb-active-pill">ACTIVE</span>}
+                          </div>
+                          <div className="preset-card-body">
+                            <div className="preset-card-top">
+                              <span className="preset-name">{preset.name}</span>
+                              {active && <span className="preset-dot" />}
+                            </div>
+                            <p className="preset-desc">{preset.description || 'Custom look'}</p>
+                          </div>
+                        </button>
+
+                        <div className="preset-card-actions">
+                          <button
+                            type="button"
+                            className="card-icon-btn"
+                            onClick={() => onShowRecipeInfo(preset)}
+                            title="Recipe Info"
+                            aria-label={`Recipe info for ${preset.name}`}
+                          >
+                            <Info size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="card-icon-btn"
+                            onClick={() => onEditCustomPreset(preset)}
+                            title="Edit look"
+                            aria-label={`Edit ${preset.name}`}
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="card-icon-btn"
+                            onClick={() => onDuplicatePreset(preset)}
+                            title="Duplicate look"
+                            aria-label={`Duplicate ${preset.name}`}
+                          >
+                            <Copy size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="card-icon-btn danger"
+                            onClick={() => onDeleteCustomPreset(preset.id)}
+                            title="Delete look"
+                            aria-label={`Delete ${preset.name}`}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* CORE COLOR & LIGHT + COLLAPSIBLE 90S COLOR BIAS */}
