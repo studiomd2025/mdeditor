@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -17,6 +18,8 @@ interface TopBarProps {
   splitMode: boolean;
   isDirty: boolean;
   syncStatus: SyncStatus;
+  canInstallPwa: boolean;
+  onInstallPwa: () => void;
   onUploadClick: () => void;
   onToggleOriginal: () => void;
   onToggleSplit: () => void;
@@ -33,6 +36,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   splitMode,
   isDirty,
   syncStatus,
+  canInstallPwa,
+  onInstallPwa,
   onUploadClick,
   onToggleOriginal,
   onToggleSplit,
@@ -117,6 +122,18 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
 
         <div className="toolbar-divider" />
+
+        {canInstallPwa && (
+          <button
+            type="button"
+            className="btn btn-secondary install-pwa-btn"
+            onClick={onInstallPwa}
+            title="Install MD Editor as an app"
+          >
+            <Smartphone size={14} />
+            <span>APP</span>
+          </button>
+        )}
 
         <button
           type="button"

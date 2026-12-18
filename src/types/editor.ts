@@ -1,3 +1,27 @@
+export interface CurvePoint {
+  x: number; // 0..1
+  y: number; // 0..1
+}
+
+export interface ToneCurves {
+  rgb: CurvePoint[];
+  r: CurvePoint[];
+  g: CurvePoint[];
+  b: CurvePoint[];
+}
+
+export interface GradeWheel {
+  hue: number; // 0..360 degrees
+  amount: number; // 0..100 saturation/tint intensity
+  luma: number; // -50..+50 luminance offset
+}
+
+export interface ColorGrading3Way {
+  shadows: GradeWheel;
+  midtones: GradeWheel;
+  highlights: GradeWheel;
+}
+
 export interface EditAdjustments {
   /** Exposure in UI units: -100 to +100 */
   exposure: number;
@@ -27,6 +51,10 @@ export interface EditAdjustments {
   magentaRichness: number;
   /** 90s Color Bias: Orange/Amber taming (0 to 100) */
   orangeTame: number;
+  /** Parametric RGB + channel tone curves */
+  curves: ToneCurves;
+  /** 3-way Shadows / Midtones / Highlights color grading */
+  colorGrade: ColorGrading3Way;
 }
 
 export interface Preset {

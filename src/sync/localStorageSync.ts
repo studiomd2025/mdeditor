@@ -1,3 +1,4 @@
+import { createDefaultColorGrade, createDefaultCurves } from '../engine/curveLut';
 import { DEFAULT_ADJUSTMENTS } from '../presets/builtInPresets';
 import { EditAdjustments, Preset, SavedSessionState } from '../types/editor';
 
@@ -15,9 +16,22 @@ export interface PresetBundle {
 }
 
 export function normalizeAdjustments(partial?: Partial<EditAdjustments> | null): EditAdjustments {
+  const defCurves = createDefaultCurves();
+  const defGrade = createDefaultColorGrade();
   return {
     ...DEFAULT_ADJUSTMENTS,
     ...(partial ?? {}),
+    curves: {
+      rgb: partial?.curves?.rgb?.length ? partial.curves.rgb.map((p) => ({ ...p })) : defCurves.rgb,
+      r: partial?.curves?.r?.length ? partial.curves.r.map((p) => ({ ...p })) : defCurves.r,
+      g: partial?.curves?.g?.length ? partial.curves.g.map((p) => ({ ...p })) : defCurves.g,
+      b: partial?.curves?.b?.length ? partial.curves.b.map((p) => ({ ...p })) : defCurves.b,
+    },
+    colorGrade: {
+      shadows: { ...defGrade.shadows, ...(partial?.colorGrade?.shadows ?? {}) },
+      midtones: { ...defGrade.midtones, ...(partial?.colorGrade?.midtones ?? {}) },
+      highlights: { ...defGrade.highlights, ...(partial?.colorGrade?.highlights ?? {}) },
+    },
   };
 }
 

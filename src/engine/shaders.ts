@@ -14,6 +14,7 @@ export const FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
 uniform sampler2D u_image;
+uniform sampler2D u_curveLut;
 uniform vec2 u_resolution;
 uniform vec2 u_texelSize;
 
@@ -32,6 +33,14 @@ uniform float u_chromaticAberration; // 0.0 .. 1.0
 uniform float u_blueCyanPunch;    // 0.0 .. 1.0
 uniform float u_magentaRichness;  // 0.0 .. 1.0
 uniform float u_orangeTame;       // 0.0 .. 1.0
+
+// 3-Way Color Grading (Shadows / Midtones / Highlights)
+uniform vec3 u_shadowTint;
+uniform float u_shadowLuma;
+uniform vec3 u_midTint;
+uniform float u_midLuma;
+uniform vec3 u_highTint;
+uniform float u_highLuma;
 
 // Comparison controls
 uniform float u_bypass;           // 1.0 = original, 0.0 = graded
@@ -231,6 +240,36 @@ vec3 apply90sColorBias(vec3 c, float blueCyan, float magentaRich, float orangeTa
   return outC;
 }
 
+vec3 apply3WayColorGrade(vec3 c) {
+  float luma = getLuma(c);
+  float shadowW = 1.0 - smoothstep(0.03, 0.52, luma);
+  float highW = smoothstep(0.42, 0.94, luma);
+  float midW = max(0.0, 1.0 - shadowW - highW);
+
+  vec3 outC = c;
+  // Lift (Shadows)
+  outC += (u_shadowTint * 0.24 + vec3(u_shadowLuma * 0.14)) * shadowW * (1.0 - luma * 0.55);
+  // Gamma/Balance (Midtones)
+  outC += (u_midTint * 0.22 + vec3(u_midLuma * 0.16)) * midW;
+  // Gain (Highlights)
+  outC *= max(vec3(0.0), vec3(1.0) + (u_highTint * 0.26 + vec3(u_highLuma * 0.18)) * highW);
+
+  return clamp(outC, 0.0, 1.0);
+}
+
+vec3 applyToneCurves(vec3 c) {
+  // First pass: Master RGB curve (.a)
+  float mr = texture(u_curveLut, vec2(clamp(c.r, 0.0, 1.0), 0.5)).a;
+  float mg = texture(u_curveLut, vec2(clamp(c.g, 0.0, 1.0), 0.5)).a;
+  float mb = texture(u_curveLut, vec2(clamp(c.b, 0.0, 1.0), 0.5)).a;
+
+  // Second pass: Per-channel R, G, B curves
+  float cr = texture(u_curveLut, vec2(mr, 0.5)).r;
+  float cg = texture(u_curveLut, vec2(mg, 0.5)).g;
+  float cb = texture(u_curveLut, vec2(mb, 0.5)).b;
+  return clamp(vec3(cr, cg, cb), 0.0, 1.0);
+}
+
 void main() {
   vec4 originalSample = texture(u_image, v_texCoord);
   vec3 orig = originalSample.rgb;
@@ -275,7 +314,13 @@ void main() {
   // 8. 90s Color Bias (Blue/Cyan punch, Magenta/Pink richness, Orange/Amber taming)
   col = apply90sColorBias(col, u_blueCyanPunch, u_magentaRichness, u_orangeTame);
 
-  // 9. Fine luminance-weighted film grain
+  // 9. 3-Way Color Grading (Shadows / Midtones / Highlights)
+  col = apply3WayColorGrade(col);
+
+  // 10. Parametric Tone Curves (Master RGB + R/G/B channels)
+  col = applyToneCurves(col);
+
+  // 11. Fine luminance-weighted film grain
   if (u_grain > 0.001) {
     float luma = getLuma(col);
     float midtoneWeight = 4.0 * luma * (1.0 - luma);

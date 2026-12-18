@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BUILT_IN_PRESETS, DEFAULT_ADJUSTMENTS } from '../presets/builtInPresets';
+import { areCurvesDefault, isColorGradeDefault } from '../engine/curveLut';
+import {
+  ADJUSTMENT_META,
+  BUILT_IN_PRESETS,
+  cloneAdjustments,
+  DEFAULT_ADJUSTMENTS,
+  ScalarAdjustmentKey,
+} from '../presets/builtInPresets';
 import {
   createExportBundle,
   loadLocalPresets,
@@ -23,10 +30,14 @@ import {
 } from '../sync/supabaseSync';
 import {
   CloudUser,
+  ColorGrading3Way,
+  CurvePoint,
   EditAdjustments,
+  GradeWheel,
   Preset,
   SavedSessionState,
   SyncStatus,
+  ToneCurves,
 } from '../types/editor';
 
 export function usePhotoEditor() {
@@ -53,8 +64,13 @@ export function usePhotoEditor() {
   );
 
   const isDirty = useMemo(() => {
-    return (Object.keys(DEFAULT_ADJUSTMENTS) as (keyof EditAdjustments)[]).some(
-      (k) => adjustments[k] !== DEFAULT_ADJUSTMENTS[k]
+    const scalarChanged = ADJUSTMENT_META.some(
+      ({ key }) => adjustments[key] !== DEFAULT_ADJUSTMENTS[key]
+    );
+    return (
+      scalarChanged ||
+      !areCurvesDefault(adjustments.curves) ||
+      !isColorGradeDefault(adjustments.colorGrade)
     );
   }, [adjustments]);
 
@@ -184,7 +200,7 @@ export function usePhotoEditor() {
     };
   }, [cloudUser, syncFromCloud]);
 
-  const updateAdjustment = useCallback((key: keyof EditAdjustments, value: number) => {
+  const updateAdjustment = useCallback((key: ScalarAdjustmentKey, value: number) => {
     hasPendingLocalEditRef.current = true;
     setActivePresetId(null);
     setAdjustments((prev) => ({
@@ -193,16 +209,43 @@ export function usePhotoEditor() {
     }));
   }, []);
 
+  const updateCurveChannel = useCallback((channel: keyof ToneCurves, points: CurvePoint[]) => {
+    hasPendingLocalEditRef.current = true;
+    setActivePresetId(null);
+    setAdjustments((prev) => ({
+      ...prev,
+      curves: {
+        ...prev.curves,
+        [channel]: points.map((p) => ({ ...p })),
+      },
+    }));
+  }, []);
+
+  const updateColorGradeWheel = useCallback(
+    (band: keyof ColorGrading3Way, wheel: GradeWheel) => {
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      setAdjustments((prev) => ({
+        ...prev,
+        colorGrade: {
+          ...prev.colorGrade,
+          [band]: { ...wheel },
+        },
+      }));
+    },
+    []
+  );
+
   const applyPreset = useCallback((preset: Preset) => {
     hasPendingLocalEditRef.current = true;
     setActivePresetId(preset.id);
-    setAdjustments({ ...preset.adjustments });
+    setAdjustments(cloneAdjustments(preset.adjustments));
   }, []);
 
   const resetAll = useCallback(() => {
     hasPendingLocalEditRef.current = true;
     setActivePresetId(null);
-    setAdjustments({ ...DEFAULT_ADJUSTMENTS });
+    setAdjustments(cloneAdjustments(DEFAULT_ADJUSTMENTS));
   }, []);
 
   const saveCustomPreset = useCallback(
@@ -213,7 +256,7 @@ export function usePhotoEditor() {
         name: name.trim() || 'Untitled Look',
         description: description.trim() || 'Custom color recipe',
         category: 'custom',
-        adjustments: { ...adjustments },
+        adjustments: cloneAdjustments(adjustments),
         createdAt: now,
         updatedAt: now,
       };
@@ -262,14 +305,14 @@ export function usePhotoEditor() {
         name: `${source.name} Copy`,
         description: source.description,
         category: 'custom',
-        adjustments: { ...source.adjustments },
+        adjustments: cloneAdjustments(source.adjustments),
         createdAt: now,
         updatedAt: now,
       };
       setCustomPresets((prev) => [copy, ...prev]);
       hasPendingLocalEditRef.current = true;
       setActivePresetId(copy.id);
-      setAdjustments({ ...copy.adjustments });
+      setAdjustments(cloneAdjustments(copy.adjustments));
 
       if (cloudUser) {
         try {
@@ -300,7 +343,9 @@ export function usePhotoEditor() {
             ...p,
             name: updates.name.trim() || p.name,
             description: updates.description.trim(),
-            adjustments: updates.overwriteAdjustments ? { ...adjustments } : p.adjustments,
+            adjustments: updates.overwriteAdjustments
+              ? cloneAdjustments(adjustments)
+              : p.adjustments,
             updatedAt: now,
           };
           return updatedItem;
@@ -323,7 +368,7 @@ export function usePhotoEditor() {
   const resetPresetToDefault = useCallback((preset: Preset) => {
     hasPendingLocalEditRef.current = true;
     setActivePresetId(preset.id);
-    setAdjustments({ ...preset.adjustments });
+    setAdjustments(cloneAdjustments(preset.adjustments));
   }, []);
 
   const exportPresetsJson = useCallback(() => {
@@ -386,6 +431,8 @@ export function usePhotoEditor() {
     syncStatus,
     syncMessage,
     updateAdjustment,
+    updateCurveChannel,
+    updateColorGradeWheel,
     applyPreset,
     resetAll,
     saveCustomPreset,

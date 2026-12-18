@@ -4,6 +4,7 @@ import { ControlPanel } from './components/ControlPanel';
 import { EditPresetModal } from './components/EditPresetModal';
 import { ExportModal } from './components/ExportModal';
 import { FilmstripBar } from './components/FilmstripBar';
+import { InstallPwaModal } from './components/InstallPwaModal';
 import { RecipeInfoModal } from './components/RecipeInfoModal';
 import { SyncModal } from './components/SyncModal';
 import { TopBar } from './components/TopBar';
@@ -11,6 +12,7 @@ import { ViewportCanvas } from './components/ViewportCanvas';
 import { generateSampleImageCanvas, SAMPLE_IMAGES } from './engine/sampleGenerator';
 import { exportFullResolutionBlob } from './engine/webglRenderer';
 import { usePhotoEditor } from './hooks/usePhotoEditor';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { BatchPhotoItem, ExportOptions, ImageMetadata, Preset } from './types/editor';
 
 function createThumbnailDataUrl(
@@ -69,6 +71,8 @@ export function App() {
     syncStatus,
     syncMessage,
     updateAdjustment,
+    updateCurveChannel,
+    updateColorGradeWheel,
     applyPreset,
     resetAll,
     saveCustomPreset,
@@ -82,6 +86,14 @@ export function App() {
     logoutCloud,
     syncFromCloud,
   } = usePhotoEditor();
+
+  const {
+    canInstall: canInstallPwa,
+    isIos,
+    showInstructions: showInstallModal,
+    setShowInstructions: setShowInstallModal,
+    triggerInstall: triggerPwaInstall,
+  } = usePwaInstall();
 
   const [sampleIndex, setSampleIndex] = useState(0);
   const [batchItems, setBatchItems] = useState<BatchPhotoItem[]>([]);
@@ -311,6 +323,8 @@ export function App() {
         splitMode={splitMode}
         isDirty={isDirty}
         syncStatus={syncStatus}
+        canInstallPwa={canInstallPwa}
+        onInstallPwa={() => void triggerPwaInstall()}
         onUploadClick={() => fileInputRef.current?.click()}
         onToggleOriginal={() => setToggleOriginal((v) => !v)}
         onToggleSplit={() => setSplitMode((v) => !v)}
@@ -361,6 +375,8 @@ export function App() {
           presets={allPresets}
           activePresetId={activePresetId}
           onUpdateAdjustment={updateAdjustment}
+          onUpdateCurveChannel={updateCurveChannel}
+          onUpdateColorGradeWheel={updateColorGradeWheel}
           onApplyPreset={applyPreset}
           onSavePresetClick={() => setIsSyncOpen(true)}
           onShowRecipeInfo={(preset) => setRecipeInfoPreset(preset)}
@@ -413,6 +429,12 @@ export function App() {
         preset={editingPreset}
         onClose={() => setEditingPreset(null)}
         onSave={updateCustomPreset}
+      />
+
+      <InstallPwaModal
+        isOpen={showInstallModal}
+        isIos={isIos}
+        onClose={() => setShowInstallModal(false)}
       />
     </div>
   );

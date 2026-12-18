@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, Copy, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { isCurveDefault } from '../engine/curveLut';
 import { ADJUSTMENT_META } from '../presets/builtInPresets';
 import { Preset } from '../types/editor';
 
@@ -52,6 +53,40 @@ export const RecipeInfoModal: React.FC<RecipeInfoModalProps> = ({
                 <div key={key} className={`recipe-cell ${val !== 0 ? 'is-nonzero' : ''}`}>
                   <span className="recipe-cell-label">{label}</span>
                   <span className="recipe-cell-val">{display}</span>
+                </div>
+              );
+            })}
+
+            <div
+              className={`recipe-cell ${
+                !isCurveDefault(preset.adjustments.curves.rgb) ||
+                !isCurveDefault(preset.adjustments.curves.r) ||
+                !isCurveDefault(preset.adjustments.curves.g) ||
+                !isCurveDefault(preset.adjustments.curves.b)
+                  ? 'is-nonzero'
+                  : ''
+              }`}
+            >
+              <span className="recipe-cell-label">Tone Curves</span>
+              <span className="recipe-cell-val">
+                {(['rgb', 'r', 'g', 'b'] as const)
+                  .filter((ch) => !isCurveDefault(preset.adjustments.curves[ch]))
+                  .map((ch) => ch.toUpperCase())
+                  .join('/') || 'Linear'}
+              </span>
+            </div>
+
+            {(['shadows', 'midtones', 'highlights'] as const).map((band) => {
+              const w = preset.adjustments.colorGrade[band];
+              const active = w.amount > 0 || w.luma !== 0;
+              return (
+                <div key={band} className={`recipe-cell ${active ? 'is-nonzero' : ''}`}>
+                  <span className="recipe-cell-label">
+                    Grade {band[0].toUpperCase() + band.slice(1)}
+                  </span>
+                  <span className="recipe-cell-val">
+                    {active ? `${w.hue}° / ${w.amount} (${w.luma >= 0 ? `+${w.luma}` : w.luma})` : '0'}
+                  </span>
                 </div>
               );
             })}

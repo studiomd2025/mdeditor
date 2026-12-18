@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
+  CircleDot,
   Copy,
   Film,
   Info,
@@ -14,14 +16,26 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react';
-import { EditAdjustments, Preset } from '../types/editor';
+import { ScalarAdjustmentKey } from '../presets/builtInPresets';
+import {
+  ColorGrading3Way,
+  CurvePoint,
+  EditAdjustments,
+  GradeWheel,
+  Preset,
+  ToneCurves,
+} from '../types/editor';
+import { ColorGradingWheels } from './ColorGradingWheels';
+import { CurveEditor } from './CurveEditor';
 import { SliderControl } from './SliderControl';
 
 interface ControlPanelProps {
   adjustments: EditAdjustments;
   presets: Preset[];
   activePresetId: string | null;
-  onUpdateAdjustment: (key: keyof EditAdjustments, value: number) => void;
+  onUpdateAdjustment: (key: ScalarAdjustmentKey, value: number) => void;
+  onUpdateCurveChannel: (channel: keyof ToneCurves, points: CurvePoint[]) => void;
+  onUpdateColorGradeWheel: (band: keyof ColorGrading3Way, wheel: GradeWheel) => void;
   onApplyPreset: (preset: Preset) => void;
   onSavePresetClick: () => void;
   onShowRecipeInfo: (preset: Preset) => void;
@@ -31,13 +45,15 @@ interface ControlPanelProps {
   onResetBuiltInPreset: (preset: Preset) => void;
 }
 
-type MobileTab = 'looks' | 'color' | 'desynth';
+type MobileTab = 'looks' | 'color' | 'grade' | 'desynth';
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   adjustments,
   presets,
   activePresetId,
   onUpdateAdjustment,
+  onUpdateCurveChannel,
+  onUpdateColorGradeWheel,
   onApplyPreset,
   onSavePresetClick,
   onShowRecipeInfo,
@@ -48,14 +64,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 }) => {
   const [mobileTab, setMobileTab] = useState<MobileTab>('looks');
   const [biasExpanded, setBiasExpanded] = useState(true);
+  const [curvesExpanded, setCurvesExpanded] = useState(true);
+  const [wheelsExpanded, setWheelsExpanded] = useState(true);
 
   const builtIn = presets.filter((p) => p.category === 'built-in');
   const custom = presets.filter((p) => p.category === 'custom');
 
   return (
     <aside className="control-panel">
-      {/* Mobile-only segmented tabs */}
-      <div className="mobile-tabs" role="tablist">
+      {/* Mobile-only 4-tab bar */}
+      <div className="mobile-tabs mobile-tabs-4" role="tablist">
         <button
           type="button"
           role="tab"
@@ -63,7 +81,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           className={`mobile-tab ${mobileTab === 'looks' ? 'is-active' : ''}`}
           onClick={() => setMobileTab('looks')}
         >
-          <Sparkles size={13} />
+          <Sparkles size={12} />
           <span>LOOKS</span>
         </button>
         <button
@@ -73,8 +91,18 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           className={`mobile-tab ${mobileTab === 'color' ? 'is-active' : ''}`}
           onClick={() => setMobileTab('color')}
         >
-          <Sliders size={13} />
+          <Sliders size={12} />
           <span>COLOR</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === 'grade'}
+          className={`mobile-tab ${mobileTab === 'grade' ? 'is-active' : ''}`}
+          onClick={() => setMobileTab('grade')}
+        >
+          <Activity size={12} />
+          <span>CURVES</span>
         </button>
         <button
           type="button"
@@ -83,7 +111,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           className={`mobile-tab ${mobileTab === 'desynth' ? 'is-active' : ''}`}
           onClick={() => setMobileTab('desynth')}
         >
-          <Wand2 size={13} />
+          <Wand2 size={12} />
           <span>DE-SYNTH</span>
         </button>
       </div>
@@ -323,6 +351,57 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   max={100}
                   onChange={(v) => onUpdateAdjustment('orangeTame', v)}
                   onReset={() => onUpdateAdjustment('orangeTame', 0)}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* TONE CURVES & 3-WAY COLOR GRADING */}
+        <section className={`panel-section ${mobileTab === 'grade' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setCurvesExpanded((v) => !v)}
+              aria-expanded={curvesExpanded}
+            >
+              <span className="section-title-group">
+                <Activity size={13} />
+                <span>Tone Curves</span>
+              </span>
+              {curvesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {curvesExpanded && (
+              <div className="collapsible-body">
+                <CurveEditor
+                  curves={adjustments.curves}
+                  onChangeChannel={onUpdateCurveChannel}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setWheelsExpanded((v) => !v)}
+              aria-expanded={wheelsExpanded}
+            >
+              <span className="section-title-group">
+                <CircleDot size={13} />
+                <span>Color Grading (3-Way)</span>
+              </span>
+              {wheelsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {wheelsExpanded && (
+              <div className="collapsible-body">
+                <ColorGradingWheels
+                  colorGrade={adjustments.colorGrade}
+                  onChangeWheel={onUpdateColorGradeWheel}
                 />
               </div>
             )}

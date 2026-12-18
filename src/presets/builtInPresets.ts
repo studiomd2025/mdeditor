@@ -1,3 +1,4 @@
+import { createDefaultColorGrade, createDefaultCurves } from '../engine/curveLut';
 import { EditAdjustments, Preset } from '../types/editor';
 
 export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
@@ -15,7 +16,26 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   blueCyanPunch: 0,
   magentaRichness: 0,
   orangeTame: 0,
+  curves: createDefaultCurves(),
+  colorGrade: createDefaultColorGrade(),
 };
+
+export function cloneAdjustments(src: EditAdjustments): EditAdjustments {
+  return {
+    ...src,
+    curves: {
+      rgb: src.curves.rgb.map((p) => ({ ...p })),
+      r: src.curves.r.map((p) => ({ ...p })),
+      g: src.curves.g.map((p) => ({ ...p })),
+      b: src.curves.b.map((p) => ({ ...p })),
+    },
+    colorGrade: {
+      shadows: { ...src.colorGrade.shadows },
+      midtones: { ...src.colorGrade.midtones },
+      highlights: { ...src.colorGrade.highlights },
+    },
+  };
+}
 
 export const BUILT_IN_PRESETS: Preset[] = [
   {
@@ -39,6 +59,22 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 28,
       magentaRichness: 16,
       orangeTame: 14,
+      curves: {
+        rgb: [
+          { x: 0, y: 0 },
+          { x: 0.25, y: 0.22 },
+          { x: 0.75, y: 0.78 },
+          { x: 1, y: 0.98 },
+        ],
+        r: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        g: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        b: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      },
+      colorGrade: {
+        shadows: { hue: 208, amount: 12, luma: -4 },
+        midtones: { hue: 38, amount: 4, luma: 0 },
+        highlights: { hue: 46, amount: 8, luma: 0 },
+      },
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -64,6 +100,22 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 8,
       magentaRichness: 6,
       orangeTame: 32,
+      curves: {
+        rgb: [
+          { x: 0, y: 0.01 },
+          { x: 0.28, y: 0.27 },
+          { x: 0.76, y: 0.76 },
+          { x: 1, y: 0.96 },
+        ],
+        r: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        g: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        b: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      },
+      colorGrade: {
+        shadows: { hue: 195, amount: 8, luma: 0 },
+        midtones: { hue: 32, amount: 6, luma: 0 },
+        highlights: { hue: 45, amount: 6, luma: -4 },
+      },
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -89,6 +141,22 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 22,
       magentaRichness: 14,
       orangeTame: 26,
+      curves: {
+        rgb: [
+          { x: 0, y: 0 },
+          { x: 0.24, y: 0.22 },
+          { x: 0.76, y: 0.78 },
+          { x: 1, y: 0.97 },
+        ],
+        r: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        g: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        b: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      },
+      colorGrade: {
+        shadows: { hue: 205, amount: 14, luma: -2 },
+        midtones: { hue: 36, amount: 5, luma: 0 },
+        highlights: { hue: 48, amount: 9, luma: -2 },
+      },
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -114,14 +182,22 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 34,
       magentaRichness: 20,
       orangeTame: 18,
+      curves: createDefaultCurves(),
+      colorGrade: {
+        shadows: { hue: 215, amount: 16, luma: -4 },
+        midtones: { hue: 200, amount: 5, luma: 2 },
+        highlights: { hue: 50, amount: 6, luma: 0 },
+      },
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
 ];
 
+export type ScalarAdjustmentKey = Exclude<keyof EditAdjustments, 'curves' | 'colorGrade'>;
+
 export const ADJUSTMENT_META: {
-  key: keyof EditAdjustments;
+  key: ScalarAdjustmentKey;
   label: string;
   bipolar?: boolean;
 }[] = [

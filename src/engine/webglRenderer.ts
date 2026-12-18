@@ -1,8 +1,10 @@
 import { EditAdjustments, ExportOptions } from '../types/editor';
+import { buildCurveLutRgba } from './curveLut';
 import { FRAGMENT_SHADER_SOURCE, VERTEX_SHADER_SOURCE } from './shaders';
 
 interface UniformLocations {
   u_image: WebGLUniformLocation | null;
+  u_curveLut: WebGLUniformLocation | null;
   u_resolution: WebGLUniformLocation | null;
   u_texelSize: WebGLUniformLocation | null;
   u_exposure: WebGLUniformLocation | null;
@@ -19,9 +21,50 @@ interface UniformLocations {
   u_blueCyanPunch: WebGLUniformLocation | null;
   u_magentaRichness: WebGLUniformLocation | null;
   u_orangeTame: WebGLUniformLocation | null;
+  u_shadowTint: WebGLUniformLocation | null;
+  u_shadowLuma: WebGLUniformLocation | null;
+  u_midTint: WebGLUniformLocation | null;
+  u_midLuma: WebGLUniformLocation | null;
+  u_highTint: WebGLUniformLocation | null;
+  u_highLuma: WebGLUniformLocation | null;
   u_bypass: WebGLUniformLocation | null;
   u_splitX: WebGLUniformLocation | null;
   u_grainSeed: WebGLUniformLocation | null;
+}
+
+/**
+ * Converts a wheel hue (0..360) and intensity (0..100) into a zero-mean RGB tint vector.
+ */
+function wheelToTintVec(hueDeg: number, amount: number): [number, number, number] {
+  if (amount <= 0) return [0, 0, 0];
+  const h = (((hueDeg % 360) + 360) % 360) / 60;
+  const x = 1 - Math.abs((h % 2) - 1);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 1) {
+    r = 1;
+    g = x;
+  } else if (h < 2) {
+    r = x;
+    g = 1;
+  } else if (h < 3) {
+    g = 1;
+    b = x;
+  } else if (h < 4) {
+    g = x;
+    b = 1;
+  } else if (h < 5) {
+    r = x;
+    b = 1;
+  } else {
+    r = 1;
+    b = x;
+  }
+
+  const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const scale = amount / 100;
+  return [(r - luma) * scale, (g - luma) * scale, (b - luma) * scale];
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -66,6 +109,7 @@ export class WebGLPhotoRenderer {
   private program: WebGLProgram;
   private vao: WebGLVertexArrayObject | null = null;
   private texture: WebGLTexture | null = null;
+  private curveTexture: WebGLTexture | null = null;
   private uniforms: UniformLocations;
   private imageWidth = 0;
   private imageHeight = 0;
@@ -85,6 +129,7 @@ export class WebGLPhotoRenderer {
     this.program = createProgram(gl);
     this.uniforms = this.lookupUniforms();
     this.setupQuad();
+    this.initCurveTexture();
   }
 
   private lookupUniforms(): UniformLocations {
@@ -92,6 +137,7 @@ export class WebGLPhotoRenderer {
     const p = this.program;
     return {
       u_image: gl.getUniformLocation(p, 'u_image'),
+      u_curveLut: gl.getUniformLocation(p, 'u_curveLut'),
       u_resolution: gl.getUniformLocation(p, 'u_resolution'),
       u_texelSize: gl.getUniformLocation(p, 'u_texelSize'),
       u_exposure: gl.getUniformLocation(p, 'u_exposure'),
@@ -108,6 +154,12 @@ export class WebGLPhotoRenderer {
       u_blueCyanPunch: gl.getUniformLocation(p, 'u_blueCyanPunch'),
       u_magentaRichness: gl.getUniformLocation(p, 'u_magentaRichness'),
       u_orangeTame: gl.getUniformLocation(p, 'u_orangeTame'),
+      u_shadowTint: gl.getUniformLocation(p, 'u_shadowTint'),
+      u_shadowLuma: gl.getUniformLocation(p, 'u_shadowLuma'),
+      u_midTint: gl.getUniformLocation(p, 'u_midTint'),
+      u_midLuma: gl.getUniformLocation(p, 'u_midLuma'),
+      u_highTint: gl.getUniformLocation(p, 'u_highTint'),
+      u_highLuma: gl.getUniformLocation(p, 'u_highLuma'),
       u_bypass: gl.getUniformLocation(p, 'u_bypass'),
       u_splitX: gl.getUniformLocation(p, 'u_splitX'),
       u_grainSeed: gl.getUniformLocation(p, 'u_grainSeed'),
@@ -121,7 +173,6 @@ export class WebGLPhotoRenderer {
     this.vao = vao;
 
     const vertices = new Float32Array([
-      // x, y, u, v (flip Y for standard top-left image coordinates)
       -1, -1, 0, 1,
        1, -1, 1, 1,
       -1,  1, 0, 0,
@@ -144,6 +195,17 @@ export class WebGLPhotoRenderer {
     gl.vertexAttribPointer(texLoc, 2, gl.FLOAT, false, 16, 8);
 
     gl.bindVertexArray(null);
+  }
+
+  private initCurveTexture(): void {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    this.curveTexture = tex;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
   public setImage(source: TexImageSource, width: number, height: number): void {
@@ -186,6 +248,15 @@ export class WebGLPhotoRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.uniform1i(this.uniforms.u_image, 0);
 
+    // Upload 256x1 Curve LUT to TEXTURE1
+    if (this.curveTexture) {
+      const lutBytes = buildCurveLutRgba(adjustments.curves);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.curveTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutBytes);
+      gl.uniform1i(this.uniforms.u_curveLut, 1);
+    }
+
     gl.uniform2f(this.uniforms.u_resolution, width, height);
     gl.uniform2f(this.uniforms.u_texelSize, 1 / this.imageWidth, 1 / this.imageHeight);
 
@@ -204,6 +275,17 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_magentaRichness, adjustments.magentaRichness / 100);
     gl.uniform1f(this.uniforms.u_orangeTame, adjustments.orangeTame / 100);
 
+    const sTint = wheelToTintVec(adjustments.colorGrade.shadows.hue, adjustments.colorGrade.shadows.amount);
+    const mTint = wheelToTintVec(adjustments.colorGrade.midtones.hue, adjustments.colorGrade.midtones.amount);
+    const hTint = wheelToTintVec(adjustments.colorGrade.highlights.hue, adjustments.colorGrade.highlights.amount);
+
+    gl.uniform3f(this.uniforms.u_shadowTint, sTint[0], sTint[1], sTint[2]);
+    gl.uniform1f(this.uniforms.u_shadowLuma, adjustments.colorGrade.shadows.luma / 50);
+    gl.uniform3f(this.uniforms.u_midTint, mTint[0], mTint[1], mTint[2]);
+    gl.uniform1f(this.uniforms.u_midLuma, adjustments.colorGrade.midtones.luma / 50);
+    gl.uniform3f(this.uniforms.u_highTint, hTint[0], hTint[1], hTint[2]);
+    gl.uniform1f(this.uniforms.u_highLuma, adjustments.colorGrade.highlights.luma / 50);
+
     gl.uniform1f(this.uniforms.u_bypass, options.bypass ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.u_splitX, options.splitX ?? 0.0);
     gl.uniform1f(this.uniforms.u_grainSeed, 1.37);
@@ -214,14 +296,12 @@ export class WebGLPhotoRenderer {
   public dispose(): void {
     const gl = this.gl;
     if (this.texture) gl.deleteTexture(this.texture);
+    if (this.curveTexture) gl.deleteTexture(this.curveTexture);
     if (this.vao) gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.program);
   }
 }
 
-/**
- * Renders the full-resolution image into an offscreen WebGL2 canvas and encodes a PNG or JPEG Blob.
- */
 export async function exportFullResolutionBlob(
   sourceImage: HTMLImageElement | HTMLCanvasElement,
   naturalWidth: number,
