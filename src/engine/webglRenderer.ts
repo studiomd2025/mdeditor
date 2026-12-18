@@ -18,6 +18,10 @@ interface UniformLocations {
   u_chromaTame: WebGLUniformLocation | null;
   u_blackAnchor: WebGLUniformLocation | null;
   u_chromaticAberration: WebGLUniformLocation | null;
+  u_halation: WebGLUniformLocation | null;
+  u_edgeSoftness: WebGLUniformLocation | null;
+  u_vignette: WebGLUniformLocation | null;
+  u_distortion: WebGLUniformLocation | null;
   u_blueCyanPunch: WebGLUniformLocation | null;
   u_magentaRichness: WebGLUniformLocation | null;
   u_orangeTame: WebGLUniformLocation | null;
@@ -151,6 +155,10 @@ export class WebGLPhotoRenderer {
       u_chromaTame: gl.getUniformLocation(p, 'u_chromaTame'),
       u_blackAnchor: gl.getUniformLocation(p, 'u_blackAnchor'),
       u_chromaticAberration: gl.getUniformLocation(p, 'u_chromaticAberration'),
+      u_halation: gl.getUniformLocation(p, 'u_halation'),
+      u_edgeSoftness: gl.getUniformLocation(p, 'u_edgeSoftness'),
+      u_vignette: gl.getUniformLocation(p, 'u_vignette'),
+      u_distortion: gl.getUniformLocation(p, 'u_distortion'),
       u_blueCyanPunch: gl.getUniformLocation(p, 'u_blueCyanPunch'),
       u_magentaRichness: gl.getUniformLocation(p, 'u_magentaRichness'),
       u_orangeTame: gl.getUniformLocation(p, 'u_orangeTame'),
@@ -271,6 +279,10 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_chromaTame, adjustments.chromaTame / 100);
     gl.uniform1f(this.uniforms.u_blackAnchor, (adjustments.blackAnchor / 50) * 0.5);
     gl.uniform1f(this.uniforms.u_chromaticAberration, adjustments.chromaticAberration / 100);
+    gl.uniform1f(this.uniforms.u_halation, adjustments.halation / 100);
+    gl.uniform1f(this.uniforms.u_edgeSoftness, adjustments.edgeSoftness / 100);
+    gl.uniform1f(this.uniforms.u_vignette, adjustments.vignette / 100);
+    gl.uniform1f(this.uniforms.u_distortion, (adjustments.distortion / 50) * 0.45);
     gl.uniform1f(this.uniforms.u_blueCyanPunch, adjustments.blueCyanPunch / 100);
     gl.uniform1f(this.uniforms.u_magentaRichness, adjustments.magentaRichness / 100);
     gl.uniform1f(this.uniforms.u_orangeTame, adjustments.orangeTame / 100);

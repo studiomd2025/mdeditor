@@ -5,6 +5,7 @@ import {
   BUILT_IN_PRESETS,
   cloneAdjustments,
   DEFAULT_ADJUSTMENTS,
+  OpticsEraPreset,
   ScalarAdjustmentKey,
 } from '../presets/builtInPresets';
 import {
@@ -236,6 +237,15 @@ export function usePhotoEditor() {
     []
   );
 
+  const applyOpticsPreset = useCallback((optics: OpticsEraPreset) => {
+    hasPendingLocalEditRef.current = true;
+    setActivePresetId(null);
+    setAdjustments((prev) => ({
+      ...prev,
+      ...optics.values,
+    }));
+  }, []);
+
   const applyPreset = useCallback((preset: Preset) => {
     hasPendingLocalEditRef.current = true;
     setActivePresetId(preset.id);
@@ -433,6 +443,7 @@ export function usePhotoEditor() {
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
+    applyOpticsPreset,
     applyPreset,
     resetAll,
     saveCustomPreset,

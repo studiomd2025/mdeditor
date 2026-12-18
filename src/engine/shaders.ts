@@ -30,6 +30,10 @@ uniform float u_highlightRolloff; // 0.0 .. 1.0
 uniform float u_chromaTame;       // 0.0 .. 1.0
 uniform float u_blackAnchor;      // -0.5 .. +0.5
 uniform float u_chromaticAberration; // 0.0 .. 1.0
+uniform float u_halation;         // 0.0 .. 1.0
+uniform float u_edgeSoftness;     // 0.0 .. 1.0
+uniform float u_vignette;         // 0.0 .. 1.0
+uniform float u_distortion;       // -0.5 .. +0.5
 uniform float u_blueCyanPunch;    // 0.0 .. 1.0
 uniform float u_magentaRichness;  // 0.0 .. 1.0
 uniform float u_orangeTame;       // 0.0 .. 1.0
@@ -270,6 +274,57 @@ vec3 applyToneCurves(vec3 c) {
   return clamp(vec3(cr, cg, cb), 0.0, 1.0);
 }
 
+vec2 applyLensDistortion(vec2 uv, float k) {
+  if (abs(k) <= 0.001) return uv;
+  vec2 centered = uv - vec2(0.5);
+  float r2 = dot(centered, centered);
+  // Subtle zoom compensation for barrel (+) so corners stay cleanly framed
+  float comp = k > 0.0 ? (1.0 - k * 0.22) : (1.0 + abs(k) * 0.06);
+  vec2 distorted = centered * comp * (1.0 + k * r2 * 0.95);
+  return distorted + vec2(0.5);
+}
+
+vec3 applyHalationBloom(vec2 uv, vec3 baseCol, float halation) {
+  if (halation <= 0.001) return baseCol;
+
+  float minDim = min(u_resolution.x, u_resolution.y);
+  float scale = clamp(minDim / 900.0, 0.85, 2.4);
+  vec2 r1 = u_texelSize * (4.0 + halation * 7.0) * scale;
+  vec2 r2 = u_texelSize * (9.5 + halation * 15.0) * scale;
+
+  vec3 accum = vec3(0.0);
+  // 8-direction dual-ring highlight extraction
+  vec2 dirs[8];
+  dirs[0] = vec2( 1.0,  0.0);
+  dirs[1] = vec2(-1.0,  0.0);
+  dirs[2] = vec2( 0.0,  1.0);
+  dirs[3] = vec2( 0.0, -1.0);
+  dirs[4] = vec2( 0.7071,  0.7071);
+  dirs[5] = vec2(-0.7071,  0.7071);
+  dirs[6] = vec2( 0.7071, -0.7071);
+  dirs[7] = vec2(-0.7071, -0.7071);
+
+  for (int i = 0; i < 8; i++) {
+    vec3 sInner = texture(u_image, clamp(uv + dirs[i] * r1, vec2(0.0), vec2(1.0))).rgb;
+    vec3 sOuter = texture(u_image, clamp(uv + dirs[i] * r2, vec2(0.0), vec2(1.0))).rgb;
+    float wInner = smoothstep(0.58, 0.96, getLuma(sInner));
+    float wOuter = smoothstep(0.64, 0.98, getLuma(sOuter));
+    accum += sInner * wInner * 0.65 + sOuter * wOuter * 0.35;
+  }
+
+  vec3 bloom = (accum / 8.0) * vec3(1.06, 0.96, 0.88);
+  return clamp(baseCol + bloom * (halation * 0.42) * (1.0 - baseCol * 0.55), 0.0, 1.0);
+}
+
+vec3 applyOpticalVignette(vec3 col, vec2 uv, float amount) {
+  if (amount <= 0.001) return col;
+  vec2 d = (uv - vec2(0.5)) * vec2(1.08, 1.0);
+  float r2 = dot(d, d);
+  // Natural cos^4-inspired smooth corner light falloff
+  float falloff = clamp(1.0 - r2 * (amount * 1.15), 0.22, 1.0);
+  return col * mix(1.0, falloff * falloff * 0.35 + falloff * 0.65, 0.9);
+}
+
 void main() {
   vec4 originalSample = texture(u_image, v_texCoord);
   vec3 orig = originalSample.rgb;
@@ -281,46 +336,62 @@ void main() {
     return;
   }
 
-  // 1. Optical lens pipeline: micro-softening + radial lateral chromatic aberration
-  vec3 col = sampleSoftened(v_texCoord, u_softness);
-  if (u_chromaticAberration > 0.001) {
-    vec2 fromCenter = v_texCoord - vec2(0.5);
-    float radial = dot(fromCenter, fromCenter);
-    vec2 caShift = fromCenter * (u_chromaticAberration * 0.011) * (0.35 + 1.5 * radial);
-    vec2 uvR = clamp(v_texCoord + caShift, vec2(0.0), vec2(1.0));
-    vec2 uvB = clamp(v_texCoord - caShift, vec2(0.0), vec2(1.0));
-    col.r = sampleSoftened(uvR, u_softness).r;
-    col.b = sampleSoftened(uvB, u_softness).b;
+  // 1. Optical lens geometry (barrel / pincushion distortion)
+  vec2 opticalUv = applyLensDistortion(v_texCoord, u_distortion);
+  if (opticalUv.x < 0.0 || opticalUv.x > 1.0 || opticalUv.y < 0.0 || opticalUv.y > 1.0) {
+    outColor = vec4(0.02, 0.025, 0.03, originalSample.a);
+    return;
   }
 
-  // 2. Exposure in photographic stops
+  // 2. Optical lens field-curvature corner softness + global micro-softness
+  vec2 fromCenter = opticalUv - vec2(0.5);
+  float radial = dot(fromCenter, fromCenter);
+  float cornerFactor = smoothstep(0.03, 0.42, radial);
+  float effectiveSoftness = clamp(u_softness + u_edgeSoftness * cornerFactor * 0.95, 0.0, 1.35);
+
+  vec3 col = sampleSoftened(opticalUv, effectiveSoftness);
+  if (u_chromaticAberration > 0.001) {
+    vec2 caShift = fromCenter * (u_chromaticAberration * 0.011) * (0.35 + 1.5 * radial);
+    vec2 uvR = clamp(opticalUv + caShift, vec2(0.0), vec2(1.0));
+    vec2 uvB = clamp(opticalUv - caShift, vec2(0.0), vec2(1.0));
+    col.r = sampleSoftened(uvR, effectiveSoftness).r;
+    col.b = sampleSoftened(uvB, effectiveSoftness).b;
+  }
+
+  // 3. Early 90s multicoated lens bloom / halation around bright highlights
+  col = applyHalationBloom(opticalUv, col, u_halation);
+
+  // 4. Exposure in photographic stops
   col *= exp2(u_exposure);
 
-  // 3. White balance (Warmth & Tint)
+  // 5. White balance (Warmth & Tint)
   col = applyWhiteBalance(col, u_warmth, u_tint);
 
-  // 4. Highlight roll-off before contrast punch
+  // 6. Highlight roll-off before contrast punch
   col = applyHighlightRolloff(col, u_highlightRolloff);
 
-  // 5. Balanced filmic contrast
+  // 7. Balanced filmic contrast
   col = applyContrast(col, u_contrast);
 
-  // 6. Solid black anchor
+  // 8. Solid black anchor
   col = applyBlackAnchor(col, u_blackAnchor);
 
-  // 7. Saturation & synthetic chroma taming
+  // 9. Saturation & synthetic chroma taming
   col = applyChromaControl(col, u_saturation, u_chromaTame);
 
-  // 8. 90s Color Bias (Blue/Cyan punch, Magenta/Pink richness, Orange/Amber taming)
+  // 10. 90s Color Bias (Blue/Cyan punch, Magenta/Pink richness, Orange/Amber taming)
   col = apply90sColorBias(col, u_blueCyanPunch, u_magentaRichness, u_orangeTame);
 
-  // 9. 3-Way Color Grading (Shadows / Midtones / Highlights)
+  // 11. 3-Way Color Grading (Shadows / Midtones / Highlights)
   col = apply3WayColorGrade(col);
 
-  // 10. Parametric Tone Curves (Master RGB + R/G/B channels)
+  // 12. Parametric Tone Curves (Master RGB + R/G/B channels)
   col = applyToneCurves(col);
 
-  // 11. Fine luminance-weighted film grain
+  // 13. Natural optical lens vignette
+  col = applyOpticalVignette(col, opticalUv, u_vignette);
+
+  // 14. Fine luminance-weighted film grain
   if (u_grain > 0.001) {
     float luma = getLuma(col);
     float midtoneWeight = 4.0 * luma * (1.0 - luma);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Upload } from 'lucide-react';
+import { Maximize2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import { WebGLPhotoRenderer } from '../engine/webglRenderer';
 import { EditAdjustments, ImageMetadata } from '../types/editor';
 
@@ -13,6 +13,14 @@ interface ViewportCanvasProps {
   onFilesDrop: (files: File[]) => void;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 6;
+
 export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   sourceElement,
   imageMeta,
@@ -25,11 +33,97 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<WebGLPhotoRenderer | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
 
   const [splitRatio, setSplitRatio] = useState(0.5);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
+
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const panRef = useRef<Point>({ x: 0, y: 0 });
+  zoomRef.current = zoom;
+  panRef.current = pan;
+
+  // Multi-touch & drag tracking
+  const pointersRef = useRef<Map<number, Point>>(new Map());
+  const panDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
+  } | null>(null);
+  const pinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    startMid: Point;
+    startPan: Point;
+  } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
+  // Clamp pan so image never leaves the viewport completely
+  const clampPan = useCallback((nextPan: Point, targetZoom: number): Point => {
+    if (targetZoom <= 1.01) return { x: 0, y: 0 };
+    const stage = stageRef.current;
+    const frame = frameRef.current;
+    if (!stage || !frame) return nextPan;
+
+    const baseW = frame.offsetWidth;
+    const baseH = frame.offsetHeight;
+    const stageW = stage.clientWidth;
+    const stageH = stage.clientHeight;
+
+    const maxX = Math.max(40, (baseW * targetZoom - stageW * 0.5) / 2);
+    const maxY = Math.max(40, (baseH * targetZoom - stageH * 0.5) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, nextPan.x)),
+      y: Math.min(maxY, Math.max(-maxY, nextPan.y)),
+    };
+  }, []);
+
+  const applyZoomAtPoint = useCallback(
+    (nextZoomRaw: number, clientX?: number, clientY?: number) => {
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoomRaw));
+      if (nextZoom <= 1.01) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+
+      const stage = stageRef.current;
+      if (stage && clientX !== undefined && clientY !== undefined) {
+        const rect = stage.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const offsetX = clientX - cx;
+        const offsetY = clientY - cy;
+
+        const prevZoom = zoomRef.current;
+        const prevPan = panRef.current;
+        const ratio = nextZoom / prevZoom;
+        const nextPan = {
+          x: offsetX - (offsetX - prevPan.x) * ratio,
+          y: offsetY - (offsetY - prevPan.y) * ratio,
+        };
+        setZoom(nextZoom);
+        setPan(clampPan(nextPan, nextZoom));
+      } else {
+        const ratio = nextZoom / zoomRef.current;
+        setZoom(nextZoom);
+        setPan((prev) => clampPan({ x: prev.x * ratio, y: prev.y * ratio }, nextZoom));
+      }
+    },
+    [clampPan]
+  );
+
+  const resetZoom = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
 
   // Initialize WebGL2 renderer once
   useEffect(() => {
@@ -48,13 +142,13 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     }
   }, []);
 
-  // Upload texture when source image changes
+  // Upload texture & reset zoom when source image changes
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !sourceElement || !imageMeta) return;
 
-    // Cap live preview texture at 2048px longest edge for ultra-smooth 60fps mobile interaction;
-    // Full native resolution is rendered cleanly during export.
+    resetZoom();
+
     const maxPreviewDim = 2048;
     const scale = Math.min(1, maxPreviewDim / Math.max(imageMeta.width, imageMeta.height));
     const previewW = Math.max(1, Math.round(imageMeta.width * scale));
@@ -82,7 +176,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     });
   }, [sourceElement, imageMeta]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Re-render smoothly on slider / compare changes via requestAnimationFrame
+  // Re-render smoothly on slider / compare changes
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !sourceElement || !imageMeta) return;
@@ -97,6 +191,27 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [adjustments, showOriginal, splitMode, splitRatio, sourceElement, imageMeta]);
 
+  // Keyboard shortcuts for zoom (+ / - / 0)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        applyZoomAtPoint(zoomRef.current * 1.25);
+      } else if (e.key === '-') {
+        e.preventDefault();
+        applyZoomAtPoint(zoomRef.current / 1.25);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        resetZoom();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [applyZoomAtPoint, resetZoom]);
+
   const updateSplitFromClientX = useCallback((clientX: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -106,23 +221,147 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     setSplitRatio(next);
   }, []);
 
-  const handlePointerDown = (e: React.PointerEvent) => {
-    if (splitMode) {
+  const handleStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!sourceElement) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+    applyZoomAtPoint(zoomRef.current * factor, e.clientX, e.clientY);
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Ignore clicks on the zoom HUD buttons
+    if ((e.target as HTMLElement).closest('.zoom-hud')) return;
+
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    // Two-finger pinch start (mobile)
+    if (pointersRef.current.size === 2) {
+      onHoldCompareChange(false);
+      setIsDraggingSplit(false);
+      panDragRef.current = null;
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchRef.current = {
+        startDist: Math.max(10, dist),
+        startZoom: zoomRef.current,
+        startMid: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 },
+        startPan: { ...panRef.current },
+      };
+      return;
+    }
+
+    if (pointersRef.current.size > 2) return;
+
+    // Double-tap / double-click zoom toggle
+    const now = Date.now();
+    const lastTap = lastTapRef.current;
+    if (
+      lastTap &&
+      now - lastTap.time < 280 &&
+      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28
+    ) {
+      lastTapRef.current = null;
+      onHoldCompareChange(false);
+      if (zoomRef.current > 1.1) {
+        resetZoom();
+      } else {
+        applyZoomAtPoint(2.5, e.clientX, e.clientY);
+      }
+      return;
+    }
+    lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+
+    // Split wipe drag if touching handle OR touching canvas while unzoomed
+    const hitSplitHandle = Boolean((e.target as HTMLElement).closest('.split-divider'));
+    if (splitMode && (hitSplitHandle || zoomRef.current <= 1.01)) {
       setIsDraggingSplit(true);
       updateSplitFromClientX(e.clientX);
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (zoomRef.current > 1.01) {
+      panDragRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startPanX: panRef.current.x,
+        startPanY: panRef.current.y,
+        moved: false,
+      };
     } else {
       onHoldCompareChange(true);
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent) => {
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Active 2-finger pinch + pan
+    if (pointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+
+      const nextZoom = Math.min(
+        MAX_ZOOM,
+        Math.max(MIN_ZOOM, pinchRef.current.startZoom * (dist / pinchRef.current.startDist))
+      );
+
+      if (nextZoom <= 1.01) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+      } else {
+        const stage = stageRef.current;
+        if (stage) {
+          const rect = stage.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const startRelX = pinchRef.current.startMid.x - cx;
+          const startRelY = pinchRef.current.startMid.y - cy;
+          const ratio = nextZoom / pinchRef.current.startZoom;
+
+          const nextPan = {
+            x: mid.x - cx - (startRelX - pinchRef.current.startPan.x) * ratio,
+            y: mid.y - cy - (startRelY - pinchRef.current.startPan.y) * ratio,
+          };
+          setZoom(nextZoom);
+          setPan(clampPan(nextPan, nextZoom));
+        }
+      }
+      return;
+    }
+
     if (splitMode && isDraggingSplit) {
       updateSplitFromClientX(e.clientX);
+      return;
+    }
+
+    if (panDragRef.current && panDragRef.current.pointerId === e.pointerId) {
+      const dx = e.clientX - panDragRef.current.startX;
+      const dy = e.clientY - panDragRef.current.startY;
+      if (Math.hypot(dx, dy) > 3) {
+        panDragRef.current.moved = true;
+      }
+      setPan(
+        clampPan(
+          { x: panDragRef.current.startPanX + dx, y: panDragRef.current.startPanY + dy },
+          zoomRef.current
+        )
+      );
     }
   };
 
-  const handlePointerUp = () => {
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+    if (panDragRef.current?.pointerId === e.pointerId) {
+      panDragRef.current = null;
+    }
     if (splitMode) {
       setIsDraggingSplit(false);
     } else {
@@ -144,7 +383,12 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   return (
     <main
       ref={stageRef}
-      className={`viewport-stage ${isDragOver ? 'is-drag-over' : ''}`}
+      className={`viewport-stage ${isDragOver ? 'is-drag-over' : ''} ${zoom > 1 ? 'is-zoomed' : ''}`}
+      onWheel={handleStageWheel}
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerUp}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragOver(true);
@@ -158,13 +402,10 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
         </div>
       ) : (
         <div
+          ref={frameRef}
           className="canvas-frame"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onPointerLeave={() => {
-            if (!splitMode) onHoldCompareChange(false);
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
           }}
         >
           <canvas ref={canvasRef} className="editor-canvas" />
@@ -174,7 +415,6 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               <div
                 className="split-divider"
                 style={{ left: `${splitRatio * 100}%` }}
-                aria-hidden="true"
               >
                 <div className="split-handle">
                   <span>‹ ›</span>
@@ -188,10 +428,60 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
           {!splitMode && showOriginal && (
             <div className="badge-overlay badge-center">ORIGINAL</div>
           )}
+        </div>
+      )}
 
-          {!splitMode && !showOriginal && (
-            <div className="canvas-hint hide-sm">Hold image to peek original · Space to toggle</div>
+      {/* Floating Zoom Controls (PC + Mobile) */}
+      {!webglError && sourceElement && (
+        <div className="zoom-hud" role="group" aria-label="Image zoom controls">
+          <button
+            type="button"
+            className="zoom-hud-btn"
+            disabled={zoom <= MIN_ZOOM}
+            onClick={() => applyZoomAtPoint(zoom / 1.35)}
+            title="Zoom out (-)"
+            aria-label="Zoom out"
+          >
+            <ZoomOut size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="zoom-hud-readout"
+            onClick={resetZoom}
+            title="Reset zoom to Fit (0)"
+          >
+            {zoom <= 1.01 ? 'FIT' : `${zoom.toFixed(1)}×`}
+          </button>
+
+          <button
+            type="button"
+            className="zoom-hud-btn"
+            disabled={zoom >= MAX_ZOOM}
+            onClick={() => applyZoomAtPoint(zoom * 1.35)}
+            title="Zoom in (+)"
+            aria-label="Zoom in"
+          >
+            <ZoomIn size={13} />
+          </button>
+
+          {zoom > 1.01 && (
+            <button
+              type="button"
+              className="zoom-hud-btn"
+              onClick={resetZoom}
+              title="Reset to 100% Fit"
+              aria-label="Fit image to screen"
+            >
+              <Maximize2 size={12} />
+            </button>
           )}
+        </div>
+      )}
+
+      {!splitMode && !showOriginal && zoom <= 1.01 && (
+        <div className="canvas-hint hide-sm">
+          Hold to compare · Scroll / double-click to zoom · Space to toggle
         </div>
       )}
 

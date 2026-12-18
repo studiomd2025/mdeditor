@@ -73,6 +73,7 @@ export function App() {
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
+    applyOpticsPreset,
     applyPreset,
     resetAll,
     saveCustomPreset,
@@ -377,6 +378,7 @@ export function App() {
           onUpdateAdjustment={updateAdjustment}
           onUpdateCurveChannel={updateCurveChannel}
           onUpdateColorGradeWheel={updateColorGradeWheel}
+          onApplyOpticsPreset={applyOpticsPreset}
           onApplyPreset={applyPreset}
           onSavePresetClick={() => setIsSyncOpen(true)}
           onShowRecipeInfo={(preset) => setRecipeInfoPreset(preset)}

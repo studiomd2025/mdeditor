@@ -13,12 +13,77 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   chromaTame: 0,
   blackAnchor: 0,
   chromaticAberration: 0,
+  halation: 0,
+  edgeSoftness: 0,
+  vignette: 0,
+  distortion: 0,
   blueCyanPunch: 0,
   magentaRichness: 0,
   orangeTame: 0,
   curves: createDefaultCurves(),
   colorGrade: createDefaultColorGrade(),
 };
+
+export interface OpticsEraPreset {
+  id: string;
+  label: string;
+  subtitle: string;
+  values: Pick<
+    EditAdjustments,
+    'halation' | 'edgeSoftness' | 'chromaticAberration' | 'vignette' | 'distortion'
+  >;
+}
+
+export const OPTICS_ERA_PRESETS: OpticsEraPreset[] = [
+  {
+    id: 'clean-glass',
+    label: 'Clean Glass',
+    subtitle: 'Neutral optical baseline',
+    values: {
+      halation: 0,
+      edgeSoftness: 0,
+      chromaticAberration: 0,
+      vignette: 0,
+      distortion: 0,
+    },
+  },
+  {
+    id: '1992-35mm-prime',
+    label: '’92 35mm Prime',
+    subtitle: 'Gentle halation, warm corner falloff & subtle field curvature',
+    values: {
+      halation: 22,
+      edgeSoftness: 24,
+      chromaticAberration: 16,
+      vignette: 26,
+      distortion: 8,
+    },
+  },
+  {
+    id: '1994-broadcast-zoom',
+    label: '’94 Broadcast Zoom',
+    subtitle: 'ENG lens bloom, edge fringing & subtle telephoto geometry',
+    values: {
+      halation: 28,
+      edgeSoftness: 18,
+      chromaticAberration: 24,
+      vignette: 18,
+      distortion: -6,
+    },
+  },
+  {
+    id: '1991-compact-cam',
+    label: '’91 Compact 28mm',
+    subtitle: 'Point-and-shoot barrel curve, soft corners & rich vignette',
+    values: {
+      halation: 32,
+      edgeSoftness: 42,
+      chromaticAberration: 30,
+      vignette: 38,
+      distortion: 18,
+    },
+  },
+];
 
 export function cloneAdjustments(src: EditAdjustments): EditAdjustments {
   return {
@@ -56,6 +121,10 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 14,
       blackAnchor: 16,
       chromaticAberration: 14,
+      halation: 16,
+      edgeSoftness: 14,
+      vignette: 18,
+      distortion: 4,
       blueCyanPunch: 28,
       magentaRichness: 16,
       orangeTame: 14,
@@ -97,6 +166,10 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 48,
       blackAnchor: 8,
       chromaticAberration: 8,
+      halation: 10,
+      edgeSoftness: 16,
+      vignette: 12,
+      distortion: 0,
       blueCyanPunch: 8,
       magentaRichness: 6,
       orangeTame: 32,
@@ -138,6 +211,10 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 38,
       blackAnchor: 15,
       chromaticAberration: 12,
+      halation: 18,
+      edgeSoftness: 18,
+      vignette: 16,
+      distortion: 4,
       blueCyanPunch: 22,
       magentaRichness: 14,
       orangeTame: 26,
@@ -179,6 +256,10 @@ export const BUILT_IN_PRESETS: Preset[] = [
       chromaTame: 18,
       blackAnchor: 20,
       chromaticAberration: 18,
+      halation: 20,
+      edgeSoftness: 15,
+      vignette: 14,
+      distortion: -4,
       blueCyanPunch: 34,
       magentaRichness: 20,
       orangeTame: 18,
@@ -209,10 +290,14 @@ export const ADJUSTMENT_META: {
   { key: 'blueCyanPunch', label: 'Blue / Cyan Punch' },
   { key: 'magentaRichness', label: 'Magenta / Pink Richness' },
   { key: 'orangeTame', label: 'Orange / Amber Taming' },
+  { key: 'halation', label: 'Lens Halation / Bloom' },
+  { key: 'edgeSoftness', label: 'Corner Edge Softness' },
+  { key: 'chromaticAberration', label: 'Chromatic Aberration' },
+  { key: 'vignette', label: 'Optical Vignette' },
+  { key: 'distortion', label: 'Lens Distortion', bipolar: true },
   { key: 'softness', label: 'Softness' },
   { key: 'grain', label: 'Grain' },
   { key: 'highlightRolloff', label: 'Highlight Roll-off' },
   { key: 'chromaTame', label: 'Chroma Taming' },
   { key: 'blackAnchor', label: 'Black Anchor', bipolar: true },
-  { key: 'chromaticAberration', label: 'Chromatic Aberration' },
 ];

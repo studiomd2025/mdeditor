@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  Aperture,
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
@@ -16,7 +17,11 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react';
-import { ScalarAdjustmentKey } from '../presets/builtInPresets';
+import {
+  OPTICS_ERA_PRESETS,
+  OpticsEraPreset,
+  ScalarAdjustmentKey,
+} from '../presets/builtInPresets';
 import {
   ColorGrading3Way,
   CurvePoint,
@@ -36,6 +41,7 @@ interface ControlPanelProps {
   onUpdateAdjustment: (key: ScalarAdjustmentKey, value: number) => void;
   onUpdateCurveChannel: (channel: keyof ToneCurves, points: CurvePoint[]) => void;
   onUpdateColorGradeWheel: (band: keyof ColorGrading3Way, wheel: GradeWheel) => void;
+  onApplyOpticsPreset: (optics: OpticsEraPreset) => void;
   onApplyPreset: (preset: Preset) => void;
   onSavePresetClick: () => void;
   onShowRecipeInfo: (preset: Preset) => void;
@@ -45,7 +51,7 @@ interface ControlPanelProps {
   onResetBuiltInPreset: (preset: Preset) => void;
 }
 
-type MobileTab = 'looks' | 'color' | 'grade' | 'desynth';
+type MobileTab = 'looks' | 'color' | 'grade' | 'optics' | 'desynth';
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   adjustments,
@@ -54,6 +60,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onUpdateAdjustment,
   onUpdateCurveChannel,
   onUpdateColorGradeWheel,
+  onApplyOpticsPreset,
   onApplyPreset,
   onSavePresetClick,
   onShowRecipeInfo,
@@ -66,14 +73,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [biasExpanded, setBiasExpanded] = useState(true);
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
+  const [opticsExpanded, setOpticsExpanded] = useState(true);
 
   const builtIn = presets.filter((p) => p.category === 'built-in');
   const custom = presets.filter((p) => p.category === 'custom');
 
+  const isOpticsEraActive = (preset: OpticsEraPreset) =>
+    adjustments.halation === preset.values.halation &&
+    adjustments.edgeSoftness === preset.values.edgeSoftness &&
+    adjustments.chromaticAberration === preset.values.chromaticAberration &&
+    adjustments.vignette === preset.values.vignette &&
+    adjustments.distortion === preset.values.distortion;
+
   return (
     <aside className="control-panel">
-      {/* Mobile-only 4-tab bar */}
-      <div className="mobile-tabs mobile-tabs-4" role="tablist">
+      {/* Mobile-only 5-tab bar */}
+      <div className="mobile-tabs mobile-tabs-5" role="tablist">
         <button
           type="button"
           role="tab"
@@ -107,12 +122,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <button
           type="button"
           role="tab"
+          aria-selected={mobileTab === 'optics'}
+          className={`mobile-tab ${mobileTab === 'optics' ? 'is-active' : ''}`}
+          onClick={() => setMobileTab('optics')}
+        >
+          <Aperture size={12} />
+          <span>OPTICS</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={mobileTab === 'desynth'}
           className={`mobile-tab ${mobileTab === 'desynth' ? 'is-active' : ''}`}
           onClick={() => setMobileTab('desynth')}
         >
           <Wand2 size={12} />
-          <span>DE-SYNTH</span>
+          <span>SYNTH</span>
         </button>
       </div>
 
@@ -408,7 +433,90 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </div>
         </section>
 
-        {/* DE-SYNTHETIC / GROUNDED & OPTICS */}
+        {/* 1990s CAMERA OPTICS */}
+        <section className={`panel-section ${mobileTab === 'optics' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setOpticsExpanded((v) => !v)}
+              aria-expanded={opticsExpanded}
+            >
+              <span className="section-title-group">
+                <Aperture size={13} />
+                <span>1990s Camera Optics</span>
+              </span>
+              {opticsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {opticsExpanded && (
+              <div className="collapsible-body">
+                <div className="optics-chip-grid">
+                  {OPTICS_ERA_PRESETS.map((era) => (
+                    <button
+                      key={era.id}
+                      type="button"
+                      className={`optics-chip ${isOpticsEraActive(era) ? 'is-active' : ''}`}
+                      onClick={() => onApplyOpticsPreset(era)}
+                      title={era.subtitle}
+                    >
+                      {era.label}
+                    </button>
+                  ))}
+                </div>
+
+                <SliderControl
+                  label="Lens Halation / Bloom"
+                  hint="90S COATING GLOW"
+                  value={adjustments.halation}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('halation', v)}
+                  onReset={() => onUpdateAdjustment('halation', 0)}
+                />
+                <SliderControl
+                  label="Corner Edge Softness"
+                  hint="FIELD CURVATURE"
+                  value={adjustments.edgeSoftness}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('edgeSoftness', v)}
+                  onReset={() => onUpdateAdjustment('edgeSoftness', 0)}
+                />
+                <SliderControl
+                  label="Chromatic Aberration"
+                  hint="R/B LENS FRINGE"
+                  value={adjustments.chromaticAberration}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('chromaticAberration', v)}
+                  onReset={() => onUpdateAdjustment('chromaticAberration', 0)}
+                />
+                <SliderControl
+                  label="Optical Vignette"
+                  hint="CORNER FALLOFF"
+                  value={adjustments.vignette}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('vignette', v)}
+                  onReset={() => onUpdateAdjustment('vignette', 0)}
+                />
+                <SliderControl
+                  label="Lens Distortion"
+                  hint="PINCUSH ↔ BARREL"
+                  value={adjustments.distortion}
+                  min={-50}
+                  max={50}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('distortion', v)}
+                  onReset={() => onUpdateAdjustment('distortion', 0)}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* DE-SYNTHETIC / GROUNDED */}
         <section className={`panel-section ${mobileTab === 'desynth' ? 'mobile-visible' : 'mobile-hidden'}`}>
           <div className="section-header">
             <div className="section-title-group">
@@ -419,7 +527,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
           <SliderControl
             label="Softness"
-            hint="EDGE TAMING"
+            hint="GLOBAL EDGE TAME"
             value={adjustments.softness}
             min={0}
             max={100}
@@ -462,15 +570,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             bipolar
             onChange={(v) => onUpdateAdjustment('blackAnchor', v)}
             onReset={() => onUpdateAdjustment('blackAnchor', 0)}
-          />
-          <SliderControl
-            label="Chromatic Aberration"
-            hint="LENS FRINGE"
-            value={adjustments.chromaticAberration}
-            min={0}
-            max={100}
-            onChange={(v) => onUpdateAdjustment('chromaticAberration', v)}
-            onReset={() => onUpdateAdjustment('chromaticAberration', 0)}
           />
         </section>
       </div>

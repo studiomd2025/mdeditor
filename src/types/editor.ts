@@ -45,6 +45,14 @@ export interface EditAdjustments {
   blackAnchor: number;
   /** Subtle 90s optical lens lateral chromatic aberration: 0 to 100 */
   chromaticAberration: number;
+  /** 1990s Optics: Highlight halation & multicoated lens bloom: 0 to 100 */
+  halation: number;
+  /** 1990s Optics: Radial lens corner softness / field curvature: 0 to 100 */
+  edgeSoftness: number;
+  /** 1990s Optics: Natural corner light falloff (cos4 vignette): 0 to 100 */
+  vignette: number;
+  /** 1990s Optics: Wide-angle barrel (+) or telephoto pincushion (-) distortion: -50 to +50 */
+  distortion: number;
   /** 90s Color Bias: Blue/Cyan punch (0 to 100) */
   blueCyanPunch: number;
   /** 90s Color Bias: Magenta/Pink richness (0 to 100) */
