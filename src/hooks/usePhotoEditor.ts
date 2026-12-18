@@ -10,10 +10,12 @@ import {
 } from '../presets/builtInPresets';
 import {
   createExportBundle,
+  loadHiddenBuiltInIds,
   loadLocalPresets,
   loadLocalSession,
   mergePresetLists,
   parseImportBundle,
+  saveHiddenBuiltInIds,
   saveLocalPresets,
   saveLocalSession,
 } from '../sync/localStorageSync';
@@ -35,21 +37,48 @@ import {
   CurvePoint,
   EditAdjustments,
   GradeWheel,
+  HistoryEntry,
   Preset,
   SavedSessionState,
   SyncStatus,
   ToneCurves,
 } from '../types/editor';
 
+const MAX_HISTORY = 50;
+
 export function usePhotoEditor() {
   const initialSession = useMemo(() => loadLocalSession(), []);
-  const [adjustments, setAdjustments] = useState<EditAdjustments>(
-    initialSession?.adjustments ?? DEFAULT_ADJUSTMENTS
+  const initialAdjustments = useMemo(
+    () => cloneAdjustments(initialSession?.adjustments ?? DEFAULT_ADJUSTMENTS),
+    [initialSession]
   );
-  const [activePresetId, setActivePresetId] = useState<string | null>(
-    initialSession?.activePresetId ?? null
-  );
+  const initialPresetId = initialSession?.activePresetId ?? null;
+
+  const [adjustments, setAdjustments] = useState<EditAdjustments>(initialAdjustments);
+  const [activePresetId, setActivePresetId] = useState<string | null>(initialPresetId);
   const [customPresets, setCustomPresets] = useState<Preset[]>(() => loadLocalPresets());
+  const [hiddenBuiltInIds, setHiddenBuiltInIds] = useState<string[]>(() => loadHiddenBuiltInIds());
+
+  // Undo / Redo / History state
+  const [history, setHistory] = useState<HistoryEntry[]>(() => [
+    {
+      id: `hist-init`,
+      label: initialPresetId ? 'Session Restored' : 'Initial State',
+      timestamp: Date.now(),
+      adjustments: cloneAdjustments(initialAdjustments),
+      activePresetId: initialPresetId,
+    },
+  ]);
+  const [historyIndex, setHistoryIndex] = useState(0);
+  const historyIndexRef = useRef(0);
+  historyIndexRef.current = historyIndex;
+
+  const pendingHistoryRef = useRef<{
+    timer: number;
+    label: string;
+    adjustments: EditAdjustments;
+    activePresetId: string | null;
+  } | null>(null);
 
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
@@ -59,9 +88,14 @@ export function usePhotoEditor() {
   const sessionSyncTimerRef = useRef<number | null>(null);
   const hasPendingLocalEditRef = useRef(false);
 
+  const visibleBuiltInPresets = useMemo(
+    () => BUILT_IN_PRESETS.filter((p) => !hiddenBuiltInIds.includes(p.id)),
+    [hiddenBuiltInIds]
+  );
+
   const allPresets = useMemo(
-    () => [...BUILT_IN_PRESETS, ...customPresets],
-    [customPresets]
+    () => [...visibleBuiltInPresets, ...customPresets],
+    [visibleBuiltInPresets, customPresets]
   );
 
   const isDirty = useMemo(() => {
@@ -111,10 +145,102 @@ export function usePhotoEditor() {
     };
   }, [adjustments, activePresetId, cloudUser]);
 
-  // Persist local custom presets
+  // Persist local custom presets & hidden built-in preset list
   useEffect(() => {
     saveLocalPresets(customPresets);
   }, [customPresets]);
+
+  useEffect(() => {
+    saveHiddenBuiltInIds(hiddenBuiltInIds);
+  }, [hiddenBuiltInIds]);
+
+  const commitHistoryImmediate = useCallback(
+    (label: string, nextAdj: EditAdjustments, nextPresetId: string | null) => {
+      if (pendingHistoryRef.current) {
+        window.clearTimeout(pendingHistoryRef.current.timer);
+        pendingHistoryRef.current = null;
+      }
+
+      const entry: HistoryEntry = {
+        id: `hist-${crypto.randomUUID()}`,
+        label,
+        timestamp: Date.now(),
+        adjustments: cloneAdjustments(nextAdj),
+        activePresetId: nextPresetId,
+      };
+
+      setHistory((prev) => {
+        const sliced = prev.slice(0, historyIndexRef.current + 1);
+        const combined = [...sliced, entry];
+        const trimmed = combined.length > MAX_HISTORY ? combined.slice(combined.length - MAX_HISTORY) : combined;
+        historyIndexRef.current = trimmed.length - 1;
+        setHistoryIndex(trimmed.length - 1);
+        return trimmed;
+      });
+    },
+    []
+  );
+
+  const scheduleDebouncedHistory = useCallback(
+    (label: string, nextAdj: EditAdjustments, nextPresetId: string | null) => {
+      if (pendingHistoryRef.current) {
+        window.clearTimeout(pendingHistoryRef.current.timer);
+      }
+      const timer = window.setTimeout(() => {
+        pendingHistoryRef.current = null;
+        commitHistoryImmediate(label, nextAdj, nextPresetId);
+      }, 360);
+      pendingHistoryRef.current = {
+        timer,
+        label,
+        adjustments: cloneAdjustments(nextAdj),
+        activePresetId: nextPresetId,
+      };
+    },
+    [commitHistoryImmediate]
+  );
+
+  const flushPendingHistory = useCallback(() => {
+    if (!pendingHistoryRef.current) return;
+    const pending = pendingHistoryRef.current;
+    window.clearTimeout(pending.timer);
+    pendingHistoryRef.current = null;
+    commitHistoryImmediate(pending.label, pending.adjustments, pending.activePresetId);
+  }, [commitHistoryImmediate]);
+
+  const jumpToHistory = useCallback(
+    (targetIdx: number) => {
+      flushPendingHistory();
+      setHistory((prev) => {
+        const clamped = Math.min(prev.length - 1, Math.max(0, targetIdx));
+        const target = prev[clamped];
+        if (target) {
+          hasPendingLocalEditRef.current = true;
+          setAdjustments(cloneAdjustments(target.adjustments));
+          setActivePresetId(target.activePresetId);
+          historyIndexRef.current = clamped;
+          setHistoryIndex(clamped);
+        }
+        return prev;
+      });
+    },
+    [flushPendingHistory]
+  );
+
+  const canUndo = historyIndex > 0;
+  const canRedo = historyIndex < history.length - 1;
+
+  const undo = useCallback(() => {
+    flushPendingHistory();
+    if (historyIndexRef.current <= 0) return;
+    jumpToHistory(historyIndexRef.current - 1);
+  }, [flushPendingHistory, jumpToHistory]);
+
+  const redo = useCallback(() => {
+    flushPendingHistory();
+    if (historyIndexRef.current >= history.length - 1) return;
+    jumpToHistory(historyIndexRef.current + 1);
+  }, [flushPendingHistory, history.length, jumpToHistory]);
 
   // Hydrate Supabase session & sync presets/state when configured
   const syncFromCloud = useCallback(async (user: CloudUser) => {
@@ -201,62 +327,94 @@ export function usePhotoEditor() {
     };
   }, [cloudUser, syncFromCloud]);
 
-  const updateAdjustment = useCallback((key: ScalarAdjustmentKey, value: number) => {
-    hasPendingLocalEditRef.current = true;
-    setActivePresetId(null);
-    setAdjustments((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
-  }, []);
+  const updateAdjustment = useCallback(
+    (key: ScalarAdjustmentKey, value: number) => {
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      setAdjustments((prev) => {
+        const next = { ...prev, [key]: value };
+        const meta = ADJUSTMENT_META.find((m) => m.key === key);
+        const formatted = meta?.bipolar && value > 0 ? `+${value}` : `${value}`;
+        scheduleDebouncedHistory(`${meta?.label ?? key} ${formatted}`, next, null);
+        return next;
+      });
+    },
+    [scheduleDebouncedHistory]
+  );
 
-  const updateCurveChannel = useCallback((channel: keyof ToneCurves, points: CurvePoint[]) => {
-    hasPendingLocalEditRef.current = true;
-    setActivePresetId(null);
-    setAdjustments((prev) => ({
-      ...prev,
-      curves: {
-        ...prev.curves,
-        [channel]: points.map((p) => ({ ...p })),
-      },
-    }));
-  }, []);
+  const updateCurveChannel = useCallback(
+    (channel: keyof ToneCurves, points: CurvePoint[]) => {
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      setAdjustments((prev) => {
+        const next = {
+          ...prev,
+          curves: {
+            ...prev.curves,
+            [channel]: points.map((p) => ({ ...p })),
+          },
+        };
+        scheduleDebouncedHistory(`Tone Curve (${channel.toUpperCase()})`, next, null);
+        return next;
+      });
+    },
+    [scheduleDebouncedHistory]
+  );
 
   const updateColorGradeWheel = useCallback(
     (band: keyof ColorGrading3Way, wheel: GradeWheel) => {
       hasPendingLocalEditRef.current = true;
       setActivePresetId(null);
-      setAdjustments((prev) => ({
-        ...prev,
-        colorGrade: {
-          ...prev.colorGrade,
-          [band]: { ...wheel },
-        },
-      }));
+      setAdjustments((prev) => {
+        const next = {
+          ...prev,
+          colorGrade: {
+            ...prev.colorGrade,
+            [band]: { ...wheel },
+          },
+        };
+        const label = band[0].toUpperCase() + band.slice(1);
+        scheduleDebouncedHistory(`Color Grade (${label})`, next, null);
+        return next;
+      });
     },
-    []
+    [scheduleDebouncedHistory]
   );
 
-  const applyOpticsPreset = useCallback((optics: OpticsEraPreset) => {
-    hasPendingLocalEditRef.current = true;
-    setActivePresetId(null);
-    setAdjustments((prev) => ({
-      ...prev,
-      ...optics.values,
-    }));
-  }, []);
+  const applyOpticsPreset = useCallback(
+    (optics: OpticsEraPreset) => {
+      flushPendingHistory();
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      setAdjustments((prev) => {
+        const next = { ...prev, ...optics.values };
+        commitHistoryImmediate(`Optics: ${optics.label}`, next, null);
+        return next;
+      });
+    },
+    [commitHistoryImmediate, flushPendingHistory]
+  );
 
-  const applyPreset = useCallback((preset: Preset) => {
-    hasPendingLocalEditRef.current = true;
-    setActivePresetId(preset.id);
-    setAdjustments(cloneAdjustments(preset.adjustments));
-  }, []);
+  const applyPreset = useCallback(
+    (preset: Preset) => {
+      flushPendingHistory();
+      hasPendingLocalEditRef.current = true;
+      const next = cloneAdjustments(preset.adjustments);
+      setActivePresetId(preset.id);
+      setAdjustments(next);
+      commitHistoryImmediate(`Look: ${preset.name}`, next, preset.id);
+    },
+    [commitHistoryImmediate, flushPendingHistory]
+  );
 
   const resetAll = useCallback(() => {
+    flushPendingHistory();
     hasPendingLocalEditRef.current = true;
+    const next = cloneAdjustments(DEFAULT_ADJUSTMENTS);
     setActivePresetId(null);
-    setAdjustments(cloneAdjustments(DEFAULT_ADJUSTMENTS));
-  }, []);
+    setAdjustments(next);
+    commitHistoryImmediate('Reset All', next, null);
+  }, [commitHistoryImmediate, flushPendingHistory]);
 
   const saveCustomPreset = useCallback(
     async (name: string, description = '') => {
@@ -288,8 +446,17 @@ export function usePhotoEditor() {
     [adjustments, cloudUser]
   );
 
-  const deleteCustomPreset = useCallback(
+  const deletePreset = useCallback(
     async (presetId: string) => {
+      const isBuiltIn = BUILT_IN_PRESETS.some((p) => p.id === presetId);
+      if (isBuiltIn) {
+        setHiddenBuiltInIds((prev) => (prev.includes(presetId) ? prev : [...prev, presetId]));
+        if (activePresetId === presetId) {
+          setActivePresetId(null);
+        }
+        return;
+      }
+
       setCustomPresets((prev) => prev.filter((p) => p.id !== presetId));
       if (activePresetId === presetId) {
         setActivePresetId(null);
@@ -306,6 +473,10 @@ export function usePhotoEditor() {
     },
     [activePresetId, cloudUser]
   );
+
+  const restoreBuiltInPresets = useCallback(() => {
+    setHiddenBuiltInIds([]);
+  }, []);
 
   const duplicatePreset = useCallback(
     async (source: Preset) => {
@@ -435,7 +606,15 @@ export function usePhotoEditor() {
     activePresetId,
     allPresets,
     customPresets,
+    hiddenBuiltInCount: hiddenBuiltInIds.length,
     isDirty,
+    history,
+    historyIndex,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    jumpToHistory,
     cloudAvailable,
     cloudUser,
     syncStatus,
@@ -447,7 +626,8 @@ export function usePhotoEditor() {
     applyPreset,
     resetAll,
     saveCustomPreset,
-    deleteCustomPreset,
+    deletePreset,
+    restoreBuiltInPresets,
     duplicatePreset,
     updateCustomPreset,
     resetPresetToDefault,

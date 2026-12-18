@@ -25,6 +25,9 @@ interface UniformLocations {
   u_blueCyanPunch: WebGLUniformLocation | null;
   u_magentaRichness: WebGLUniformLocation | null;
   u_orangeTame: WebGLUniformLocation | null;
+  u_redCrimsonDepth: WebGLUniformLocation | null;
+  u_greenEmeraldShift: WebGLUniformLocation | null;
+  u_yellowGoldWarmth: WebGLUniformLocation | null;
   u_shadowTint: WebGLUniformLocation | null;
   u_shadowLuma: WebGLUniformLocation | null;
   u_midTint: WebGLUniformLocation | null;
@@ -162,6 +165,9 @@ export class WebGLPhotoRenderer {
       u_blueCyanPunch: gl.getUniformLocation(p, 'u_blueCyanPunch'),
       u_magentaRichness: gl.getUniformLocation(p, 'u_magentaRichness'),
       u_orangeTame: gl.getUniformLocation(p, 'u_orangeTame'),
+      u_redCrimsonDepth: gl.getUniformLocation(p, 'u_redCrimsonDepth'),
+      u_greenEmeraldShift: gl.getUniformLocation(p, 'u_greenEmeraldShift'),
+      u_yellowGoldWarmth: gl.getUniformLocation(p, 'u_yellowGoldWarmth'),
       u_shadowTint: gl.getUniformLocation(p, 'u_shadowTint'),
       u_shadowLuma: gl.getUniformLocation(p, 'u_shadowLuma'),
       u_midTint: gl.getUniformLocation(p, 'u_midTint'),
@@ -286,6 +292,9 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_blueCyanPunch, adjustments.blueCyanPunch / 100);
     gl.uniform1f(this.uniforms.u_magentaRichness, adjustments.magentaRichness / 100);
     gl.uniform1f(this.uniforms.u_orangeTame, adjustments.orangeTame / 100);
+    gl.uniform1f(this.uniforms.u_redCrimsonDepth, adjustments.redCrimsonDepth / 100);
+    gl.uniform1f(this.uniforms.u_greenEmeraldShift, (adjustments.greenEmeraldShift / 50) * 0.5);
+    gl.uniform1f(this.uniforms.u_yellowGoldWarmth, (adjustments.yellowGoldWarmth / 50) * 0.5);
 
     const sTint = wheelToTintVec(adjustments.colorGrade.shadows.hue, adjustments.colorGrade.shadows.amount);
     const mTint = wheelToTintVec(adjustments.colorGrade.midtones.hue, adjustments.colorGrade.midtones.amount);

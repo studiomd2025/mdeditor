@@ -135,7 +135,7 @@ export const RecipeInfoModal: React.FC<RecipeInfoModalProps> = ({
               </button>
             )}
 
-            {!isBuiltIn && onDelete && (
+            {onDelete && (
               <button
                 type="button"
                 className="btn btn-ghost btn-danger"

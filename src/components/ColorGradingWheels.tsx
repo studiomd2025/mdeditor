@@ -23,8 +23,14 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
   const [band, setBand] = useState<BandKey>('shadows');
   const [dragging, setDragging] = useState(false);
   const wheelRef = useRef<HTMLDivElement | null>(null);
+  const lastWheelTapRef = useRef<number | null>(null);
 
   const activeWheel = colorGrade[band];
+
+  const resetActiveBand = () => {
+    const defHue = BANDS.find((b) => b.key === band)?.defaultHue ?? 0;
+    onChangeWheel(band, { hue: defHue, amount: 0, luma: 0 });
+  };
 
   const updateFromPointer = (clientX: number, clientY: number) => {
     const el = wheelRef.current;
@@ -92,6 +98,14 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
           ref={wheelRef}
           className="color-wheel"
           onPointerDown={(e) => {
+            const now = Date.now();
+            if (lastWheelTapRef.current && now - lastWheelTapRef.current < 320) {
+              lastWheelTapRef.current = null;
+              setDragging(false);
+              resetActiveBand();
+              return;
+            }
+            lastWheelTapRef.current = now;
             setDragging(true);
             updateFromPointer(e.clientX, e.clientY);
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -101,7 +115,11 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
           }}
           onPointerUp={() => setDragging(false)}
           onPointerCancel={() => setDragging(false)}
-          title="Drag to set hue & tint intensity"
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            resetActiveBand();
+          }}
+          title="Drag to set hue & tint · Double-click/tap to reset"
         >
           <div className="color-wheel-center-cross" />
           <div
@@ -127,10 +145,7 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
             type="button"
             className="btn btn-ghost wheel-reset-btn"
             disabled={activeWheel.amount === 0 && activeWheel.luma === 0}
-            onClick={() => {
-              const defHue = BANDS.find((b) => b.key === band)?.defaultHue ?? 0;
-              onChangeWheel(band, { hue: defHue, amount: 0, luma: 0 });
-            }}
+            onClick={resetActiveBand}
           >
             <RotateCcw size={12} />
             <span>RESET</span>
@@ -147,6 +162,9 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
         onChange={(v) => onChangeWheel(band, { ...activeWheel, luma: v })}
         onReset={() => onChangeWheel(band, { ...activeWheel, luma: 0 })}
       />
+      <div className="curve-footnote">
+        Drag wheel to tint · Double-click / double-tap wheel to reset
+      </div>
     </div>
   );
 };

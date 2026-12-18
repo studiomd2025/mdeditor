@@ -20,6 +20,9 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   blueCyanPunch: 0,
   magentaRichness: 0,
   orangeTame: 0,
+  redCrimsonDepth: 0,
+  greenEmeraldShift: 0,
+  yellowGoldWarmth: 0,
   curves: createDefaultCurves(),
   colorGrade: createDefaultColorGrade(),
 };
@@ -128,6 +131,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 28,
       magentaRichness: 16,
       orangeTame: 14,
+      redCrimsonDepth: 14,
+      greenEmeraldShift: 12,
+      yellowGoldWarmth: 6,
       curves: {
         rgb: [
           { x: 0, y: 0 },
@@ -173,6 +179,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 8,
       magentaRichness: 6,
       orangeTame: 32,
+      redCrimsonDepth: 4,
+      greenEmeraldShift: 6,
+      yellowGoldWarmth: -12,
       curves: {
         rgb: [
           { x: 0, y: 0.01 },
@@ -218,6 +227,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 22,
       magentaRichness: 14,
       orangeTame: 26,
+      redCrimsonDepth: 12,
+      greenEmeraldShift: 10,
+      yellowGoldWarmth: -4,
       curves: {
         rgb: [
           { x: 0, y: 0 },
@@ -263,6 +275,9 @@ export const BUILT_IN_PRESETS: Preset[] = [
       blueCyanPunch: 34,
       magentaRichness: 20,
       orangeTame: 18,
+      redCrimsonDepth: 18,
+      greenEmeraldShift: 14,
+      yellowGoldWarmth: 4,
       curves: createDefaultCurves(),
       colorGrade: {
         shadows: { hue: 215, amount: 16, luma: -4 },
@@ -290,6 +305,9 @@ export const ADJUSTMENT_META: {
   { key: 'blueCyanPunch', label: 'Blue / Cyan Punch' },
   { key: 'magentaRichness', label: 'Magenta / Pink Richness' },
   { key: 'orangeTame', label: 'Orange / Amber Taming' },
+  { key: 'redCrimsonDepth', label: 'Red / Crimson Depth' },
+  { key: 'greenEmeraldShift', label: 'Green / Emerald Shift', bipolar: true },
+  { key: 'yellowGoldWarmth', label: 'Yellow / Gold Warmth', bipolar: true },
   { key: 'halation', label: 'Lens Halation / Bloom' },
   { key: 'edgeSoftness', label: 'Corner Edge Softness' },
   { key: 'chromaticAberration', label: 'Chromatic Aberration' },

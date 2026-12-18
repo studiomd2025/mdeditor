@@ -37,6 +37,9 @@ uniform float u_distortion;       // -0.5 .. +0.5
 uniform float u_blueCyanPunch;    // 0.0 .. 1.0
 uniform float u_magentaRichness;  // 0.0 .. 1.0
 uniform float u_orangeTame;       // 0.0 .. 1.0
+uniform float u_redCrimsonDepth;  // 0.0 .. 1.0
+uniform float u_greenEmeraldShift;// -0.5 .. +0.5
+uniform float u_yellowGoldWarmth; // -0.5 .. +0.5
 
 // 3-Way Color Grading (Shadows / Midtones / Highlights)
 uniform vec3 u_shadowTint;
@@ -201,8 +204,23 @@ float hueLobe(float h, float center, float width) {
   return t * t * (3.0 - 2.0 * t);
 }
 
-vec3 apply90sColorBias(vec3 c, float blueCyan, float magentaRich, float orangeTame) {
-  if (blueCyan <= 0.001 && magentaRich <= 0.001 && orangeTame <= 0.001) {
+vec3 apply90sColorBias(
+  vec3 c,
+  float blueCyan,
+  float magentaRich,
+  float orangeTame,
+  float redCrimson,
+  float greenEmerald,
+  float yellowGold
+) {
+  if (
+    blueCyan <= 0.001 &&
+    magentaRich <= 0.001 &&
+    orangeTame <= 0.001 &&
+    redCrimson <= 0.001 &&
+    abs(greenEmerald) <= 0.001 &&
+    abs(yellowGold) <= 0.001
+  ) {
     return c;
   }
 
@@ -217,7 +235,51 @@ vec3 apply90sColorBias(vec3 c, float blueCyan, float magentaRich, float orangeTa
   vec3 gray = vec3(luma);
   vec3 outC = c;
 
-  // Blue / Cyan punch (~198 deg -> 0.55)
+  // Red / Crimson depth (~0 deg / wrap around 0.0 & 1.0)
+  if (redCrimson > 0.001) {
+    float w = hueLobe(hue, 0.0, 0.11) * chromaGate * redCrimson;
+    vec3 deepRed = mix(gray, outC, 1.0 + 0.42 * w);
+    deepRed *= mix(vec3(1.0), vec3(1.02, 0.90, 0.93), w * 0.55);
+    outC = clamp(deepRed, 0.0, 1.0);
+  }
+
+  // Orange / Amber taming (~29 deg -> 0.08)
+  if (orangeTame > 0.001) {
+    float w = hueLobe(hue, 0.08, 0.11) * chromaGate * orangeTame;
+    vec3 tamed = mix(outC, vec3(getLuma(outC)), w * 0.44);
+    tamed *= mix(vec3(1.0), vec3(0.96, 0.99, 1.04), w * 0.4);
+    outC = clamp(tamed, 0.0, 1.0);
+  }
+
+  // Yellow / Gold warmth (~54 deg -> 0.15)
+  if (abs(yellowGold) > 0.001) {
+    float w = hueLobe(hue, 0.15, 0.11) * chromaGate * abs(yellowGold);
+    if (yellowGold > 0.0) {
+      vec3 golden = mix(gray, outC, 1.0 + 0.65 * w);
+      golden *= mix(vec3(1.0), vec3(1.05, 0.99, 0.88), w * 0.6);
+      outC = clamp(golden, 0.0, 1.0);
+    } else {
+      vec3 tamedY = mix(outC, gray, w * 0.72);
+      outC = clamp(tamedY, 0.0, 1.0);
+    }
+  }
+
+  // Green / Emerald shift (~122 deg -> 0.34)
+  if (abs(greenEmerald) > 0.001) {
+    float w = hueLobe(hue, 0.34, 0.15) * chromaGate * abs(greenEmerald);
+    vec3 shifted = outC;
+    if (greenEmerald > 0.0) {
+      // Cool 90s Fuji emerald-cyan density
+      shifted = mix(gray, outC, 1.0 + 0.42 * w);
+      shifted *= mix(vec3(1.0), vec3(0.86, 1.04, 1.08), w * 0.7);
+    } else {
+      // Warm olive/Kodak grass
+      shifted *= mix(vec3(1.0), vec3(1.06, 0.99, 0.86), w * 0.7);
+    }
+    outC = clamp(shifted, 0.0, 1.0);
+  }
+
+  // Blue / Cyan punch (~198 deg -> 0.56)
   if (blueCyan > 0.001) {
     float w = hueLobe(hue, 0.56, 0.16) * chromaGate * blueCyan;
     vec3 punched = mix(gray, outC, 1.0 + 0.55 * w);
@@ -231,14 +293,6 @@ vec3 apply90sColorBias(vec3 c, float blueCyan, float magentaRich, float orangeTa
     vec3 rich = mix(gray, outC, 1.0 + 0.52 * w);
     rich *= mix(vec3(1.0), vec3(1.03, 0.94, 1.02), w * 0.5);
     outC = clamp(rich, 0.0, 1.0);
-  }
-
-  // Orange / Amber taming (~29 deg -> 0.08)
-  if (orangeTame > 0.001) {
-    float w = hueLobe(hue, 0.08, 0.12) * chromaGate * orangeTame;
-    vec3 tamed = mix(outC, vec3(getLuma(outC)), w * 0.44);
-    tamed *= mix(vec3(1.0), vec3(0.96, 0.99, 1.04), w * 0.4);
-    outC = clamp(tamed, 0.0, 1.0);
   }
 
   return outC;
@@ -379,8 +433,16 @@ void main() {
   // 9. Saturation & synthetic chroma taming
   col = applyChromaControl(col, u_saturation, u_chromaTame);
 
-  // 10. 90s Color Bias (Blue/Cyan punch, Magenta/Pink richness, Orange/Amber taming)
-  col = apply90sColorBias(col, u_blueCyanPunch, u_magentaRichness, u_orangeTame);
+  // 10. 90s Color Bias (6 channels: Blue/Cyan, Magenta, Orange, Red, Green, Yellow)
+  col = apply90sColorBias(
+    col,
+    u_blueCyanPunch,
+    u_magentaRichness,
+    u_orangeTame,
+    u_redCrimsonDepth,
+    u_greenEmeraldShift,
+    u_yellowGoldWarmth
+  );
 
   // 11. 3-Way Color Grading (Shadows / Midtones / Highlights)
   col = apply3WayColorGrade(col);

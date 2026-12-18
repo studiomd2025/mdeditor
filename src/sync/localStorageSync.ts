@@ -4,6 +4,7 @@ import { EditAdjustments, Preset, SavedSessionState } from '../types/editor';
 
 const PRESETS_KEY = 'mdeditor.customPresets.v1';
 const LEGACY_PRESETS_KEY = 'chroma90.customPresets.v1';
+const HIDDEN_BUILTIN_KEY = 'mdeditor.hiddenBuiltInPresets.v1';
 const SESSION_KEY = 'mdeditor.sessionState.v1';
 const LEGACY_SESSION_KEY = 'chroma90.sessionState.v1';
 
@@ -56,6 +57,25 @@ export function saveLocalPresets(presets: Preset[]): void {
     localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
   } catch {
     // Ignore quota errors on restricted private browsing tabs
+  }
+}
+
+export function loadHiddenBuiltInIds(): string[] {
+  try {
+    const raw = localStorage.getItem(HIDDEN_BUILTIN_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHiddenBuiltInIds(ids: string[]): void {
+  try {
+    localStorage.setItem(HIDDEN_BUILTIN_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage failures
   }
 }
 

@@ -43,6 +43,7 @@ interface ControlPanelProps {
   adjustments: EditAdjustments;
   presets: Preset[];
   activePresetId: string | null;
+  hiddenBuiltInCount: number;
   onUpdateAdjustment: (key: ScalarAdjustmentKey, value: number) => void;
   onUpdateCurveChannel: (channel: keyof ToneCurves, points: CurvePoint[]) => void;
   onUpdateColorGradeWheel: (band: keyof ColorGrading3Way, wheel: GradeWheel) => void;
@@ -52,7 +53,8 @@ interface ControlPanelProps {
   onShowRecipeInfo: (preset: Preset) => void;
   onDuplicatePreset: (preset: Preset) => void;
   onEditCustomPreset: (preset: Preset) => void;
-  onDeleteCustomPreset: (id: string) => void;
+  onDeletePreset: (id: string) => void;
+  onRestoreBuiltInPresets: () => void;
   onResetBuiltInPreset: (preset: Preset) => void;
 }
 
@@ -84,6 +86,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   adjustments,
   presets,
   activePresetId,
+  hiddenBuiltInCount,
   onUpdateAdjustment,
   onUpdateCurveChannel,
   onUpdateColorGradeWheel,
@@ -93,7 +96,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onShowRecipeInfo,
   onDuplicatePreset,
   onEditCustomPreset,
-  onDeleteCustomPreset,
+  onDeletePreset,
+  onRestoreBuiltInPresets,
   onResetBuiltInPreset,
 }) => {
   const [mobileTab, setMobileTab] = useState<MobileTab>('looks');
@@ -367,11 +371,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   <BookmarkPlus size={12} />
                   <span>SAVE</span>
                 </button>
-
-                <span className="trigger-chevron" aria-hidden="true">
-                  {looksExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                </span>
               </div>
+
+              <span className="trigger-chevron" aria-hidden="true">
+                {looksExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </span>
             </div>
 
             {looksExpanded && (
@@ -421,6 +425,15 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                           aria-label={`Reset ${preset.name} to default`}
                         >
                           <RotateCcw size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="card-icon-btn danger"
+                          onClick={() => onDeletePreset(preset.id)}
+                          title="Delete look"
+                          aria-label={`Delete ${preset.name}`}
+                        >
+                          <Trash2 size={12} />
                         </button>
                       </div>
                     </div>
@@ -480,11 +493,31 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       >
                         <RotateCcw size={12} />
                       </button>
+                      <button
+                        type="button"
+                        className="card-icon-btn danger"
+                        onClick={() => onDeletePreset(preset.id)}
+                        title="Delete look"
+                        aria-label={`Delete ${preset.name}`}
+                      >
+                        <Trash2 size={12} />
+                      </button>
                     </div>
                   </div>
                 );
               })}
             </div>
+
+            {hiddenBuiltInCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost restore-looks-btn"
+                onClick={onRestoreBuiltInPresets}
+              >
+                <RotateCcw size={12} />
+                <span>Restore {hiddenBuiltInCount} Deleted Default Look(s)</span>
+              </button>
+            )}
 
             {custom.length > 0 && (
               <div className="custom-presets-block">
@@ -538,7 +571,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                             <button
                               type="button"
                               className="card-icon-btn danger"
-                              onClick={() => onDeleteCustomPreset(preset.id)}
+                              onClick={() => onDeletePreset(preset.id)}
                               title="Delete look"
                               aria-label={`Delete ${preset.name}`}
                             >
@@ -605,7 +638,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                           <button
                             type="button"
                             className="card-icon-btn danger"
-                            onClick={() => onDeleteCustomPreset(preset.id)}
+                            onClick={() => onDeletePreset(preset.id)}
                             title="Delete look"
                             aria-label={`Delete ${preset.name}`}
                           >
@@ -736,6 +769,35 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   max={100}
                   onChange={(v) => onUpdateAdjustment('orangeTame', v)}
                   onReset={() => onUpdateAdjustment('orangeTame', 0)}
+                />
+                <SliderControl
+                  label="Red / Crimson Depth"
+                  hint="90S KODAK RED"
+                  value={adjustments.redCrimsonDepth}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('redCrimsonDepth', v)}
+                  onReset={() => onUpdateAdjustment('redCrimsonDepth', 0)}
+                />
+                <SliderControl
+                  label="Green / Emerald Shift"
+                  hint="OLIVE ↔ FUJI EMERALD"
+                  value={adjustments.greenEmeraldShift}
+                  min={-50}
+                  max={50}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('greenEmeraldShift', v)}
+                  onReset={() => onUpdateAdjustment('greenEmeraldShift', 0)}
+                />
+                <SliderControl
+                  label="Yellow / Gold Warmth"
+                  hint="TAME ↔ GOLDEN"
+                  value={adjustments.yellowGoldWarmth}
+                  min={-50}
+                  max={50}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('yellowGoldWarmth', v)}
+                  onReset={() => onUpdateAdjustment('yellowGoldWarmth', 0)}
                 />
               </div>
             )}

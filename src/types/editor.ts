@@ -59,6 +59,12 @@ export interface EditAdjustments {
   magentaRichness: number;
   /** 90s Color Bias: Orange/Amber taming (0 to 100) */
   orangeTame: number;
+  /** 90s Color Bias: Red/Crimson depth (0 to 100) */
+  redCrimsonDepth: number;
+  /** 90s Color Bias: Green/Emerald shift (-50 olive to +50 Fuji emerald) */
+  greenEmeraldShift: number;
+  /** 90s Color Bias: Yellow/Gold warmth (-50 tame to +50 golden) */
+  yellowGoldWarmth: number;
   /** Parametric RGB + channel tone curves */
   curves: ToneCurves;
   /** 3-way Shadows / Midtones / Highlights color grading */
@@ -107,6 +113,14 @@ export interface BatchPhotoItem {
 }
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
+
+export interface HistoryEntry {
+  id: string;
+  label: string;
+  timestamp: number;
+  adjustments: EditAdjustments;
+  activePresetId: string | null;
+}
 
 export interface CloudUser {
   id: string;

@@ -4,6 +4,7 @@ import { ControlPanel } from './components/ControlPanel';
 import { EditPresetModal } from './components/EditPresetModal';
 import { ExportModal } from './components/ExportModal';
 import { FilmstripBar } from './components/FilmstripBar';
+import { HistoryModal } from './components/HistoryModal';
 import { InstallPwaModal } from './components/InstallPwaModal';
 import { RecipeInfoModal } from './components/RecipeInfoModal';
 import { SyncModal } from './components/SyncModal';
@@ -65,7 +66,15 @@ export function App() {
     adjustments,
     activePresetId,
     allPresets,
+    hiddenBuiltInCount,
     isDirty,
+    history,
+    historyIndex,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    jumpToHistory,
     cloudAvailable,
     cloudUser,
     syncStatus,
@@ -77,7 +86,8 @@ export function App() {
     applyPreset,
     resetAll,
     saveCustomPreset,
-    deleteCustomPreset,
+    deletePreset,
+    restoreBuiltInPresets,
     duplicatePreset,
     updateCustomPreset,
     resetPresetToDefault,
@@ -106,6 +116,7 @@ export function App() {
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isSyncOpen, setIsSyncOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [recipeInfoPreset, setRecipeInfoPreset] = useState<Preset | null>(null);
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
 
@@ -190,11 +201,26 @@ export function App() {
     setActivePhotoId(loaded[0].id);
   }, []);
 
-  // Spacebar Before/After shortcut
+  // Spacebar Before/After + Ctrl/Cmd+Z Undo & Ctrl/Cmd+Y / Shift+Z Redo
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if (k === 'y' || (k === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+      }
+
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         setToggleOriginal((v) => !v);
@@ -202,7 +228,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [undo, redo]);
 
   const handleCycleSample = async () => {
     const next = (sampleIndex + 1) % SAMPLE_IMAGES.length;
@@ -327,10 +353,16 @@ export function App() {
         showOriginal={showOriginal}
         splitMode={splitMode}
         isDirty={isDirty}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        historyCount={history.length}
         syncStatus={syncStatus}
         canInstallPwa={canInstallPwa}
         onInstallPwa={() => void triggerPwaInstall()}
         onUploadClick={() => fileInputRef.current?.click()}
+        onUndo={undo}
+        onRedo={redo}
+        onOpenHistory={() => setIsHistoryOpen(true)}
         onToggleOriginal={() => setToggleOriginal((v) => !v)}
         onToggleSplit={() => setSplitMode((v) => !v)}
         onReset={resetAll}
@@ -379,6 +411,7 @@ export function App() {
           adjustments={adjustments}
           presets={allPresets}
           activePresetId={activePresetId}
+          hiddenBuiltInCount={hiddenBuiltInCount}
           onUpdateAdjustment={updateAdjustment}
           onUpdateCurveChannel={updateCurveChannel}
           onUpdateColorGradeWheel={updateColorGradeWheel}
@@ -388,7 +421,8 @@ export function App() {
           onShowRecipeInfo={(preset) => setRecipeInfoPreset(preset)}
           onDuplicatePreset={(preset) => void duplicatePreset(preset)}
           onEditCustomPreset={(preset) => setEditingPreset(preset)}
-          onDeleteCustomPreset={(id) => void deleteCustomPreset(id)}
+          onDeletePreset={(id) => void deletePreset(id)}
+          onRestoreBuiltInPresets={restoreBuiltInPresets}
           onResetBuiltInPreset={resetPresetToDefault}
         />
       </div>
@@ -427,8 +461,21 @@ export function App() {
         onApply={applyPreset}
         onDuplicate={(p) => void duplicatePreset(p)}
         onEdit={(p) => setEditingPreset(p)}
-        onDelete={(id) => void deleteCustomPreset(id)}
+        onDelete={(id) => void deletePreset(id)}
         onResetDefault={resetPresetToDefault}
+      />
+
+      <HistoryModal
+        isOpen={isHistoryOpen}
+        history={history}
+        historyIndex={historyIndex}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onClose={() => setIsHistoryOpen(false)}
+        onUndo={undo}
+        onRedo={redo}
+        onJumpTo={jumpToHistory}
+        onResetAll={resetAll}
       />
 
       <EditPresetModal

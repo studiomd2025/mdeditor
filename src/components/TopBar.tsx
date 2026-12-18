@@ -4,9 +4,12 @@ import {
   Columns2,
   Download,
   Eye,
+  History,
+  Redo2,
   RotateCcw,
   Smartphone,
   Sparkles,
+  Undo2,
   Upload,
 } from 'lucide-react';
 import { ImageMetadata, SyncStatus } from '../types/editor';
@@ -17,10 +20,16 @@ interface TopBarProps {
   showOriginal: boolean;
   splitMode: boolean;
   isDirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  historyCount: number;
   syncStatus: SyncStatus;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
   onUploadClick: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onOpenHistory: () => void;
   onToggleOriginal: () => void;
   onToggleSplit: () => void;
   onReset: () => void;
@@ -35,10 +44,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   showOriginal,
   splitMode,
   isDirty,
+  canUndo,
+  canRedo,
+  historyCount,
   syncStatus,
   canInstallPwa,
   onInstallPwa,
   onUploadClick,
+  onUndo,
+  onRedo,
+  onOpenHistory,
   onToggleOriginal,
   onToggleSplit,
   onReset,
@@ -84,6 +99,41 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <Upload size={14} />
           <span className="btn-label-sm">OPEN</span>
+        </button>
+
+        <div className="toolbar-divider hide-xs" />
+
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={onUndo}
+          disabled={!canUndo}
+          title="Undo (Ctrl+Z)"
+          aria-label="Undo"
+        >
+          <Undo2 size={14} />
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={onRedo}
+          disabled={!canRedo}
+          title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+          aria-label="Redo"
+        >
+          <Redo2 size={14} />
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={onOpenHistory}
+          title={`Edit History (${historyCount})`}
+          aria-label="Edit History"
+        >
+          <History size={14} />
+          <span className="btn-label-xl">HISTORY</span>
         </button>
 
         <div className="toolbar-divider hide-xs" />
