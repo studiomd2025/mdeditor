@@ -2,20 +2,55 @@ export interface SampleImageSpec {
   id: string;
   label: string;
   subtitle: string;
+  url: string;
 }
 
 export const SAMPLE_IMAGES: SampleImageSpec[] = [
   {
-    id: 'ai-neon-portrait',
-    label: 'Synthetic Portrait',
-    subtitle: 'Over-saturated neon + crisp edges (great for De-Synthetic)',
+    id: '1990-raw-portrait',
+    label: '1990 Raw Portrait',
+    subtitle: '1990 street styling captured on a clean ungraded 2026 sensor (4:3)',
+    url: '/samples/sample-portrait-1990.jpg',
   },
   {
     id: '90s-street-golden',
     label: '90s Urban Dusk',
-    subtitle: 'Rich shadows & sky highlights (great for 1990s HD Look)',
+    subtitle: 'Concrete & glass architecture, neon & wet asphalt reflections (4:3)',
+    url: '/samples/sample-urban-dusk.jpg',
+  },
+  {
+    id: 'coastal-cliffs-raw',
+    label: 'Coastal Cliffs',
+    subtitle: 'Late-afternoon ocean mist, pine trees & rock highlights (4:3)',
+    url: '/samples/sample-coastal-nature.jpg',
   },
 ];
+
+export function loadSampleImageElement(
+  spec: SampleImageSpec
+): Promise<{ element: HTMLImageElement | HTMLCanvasElement; width: number; height: number; ext: string }> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      resolve({
+        element: img,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        ext: 'jpg',
+      });
+    };
+    img.onerror = () => {
+      const canvas = generateSampleImageCanvas(spec.id);
+      resolve({
+        element: canvas,
+        width: canvas.width,
+        height: canvas.height,
+        ext: 'png',
+      });
+    };
+    img.src = spec.url;
+  });
+}
 
 /**
  * Generates crisp, zero-network procedural test images on a canvas so users

@@ -1,5 +1,15 @@
-const CACHE_NAME = 'md-editor-shell-v4';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/favicon.png', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE_NAME = 'md-editor-shell-v5';
+const SHELL_ASSETS = [
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/icons/favicon.png',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/samples/sample-portrait-1990.jpg',
+  '/samples/sample-urban-dusk.jpg',
+  '/samples/sample-coastal-nature.jpg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -9,7 +9,7 @@ import { RecipeInfoModal } from './components/RecipeInfoModal';
 import { SyncModal } from './components/SyncModal';
 import { TopBar } from './components/TopBar';
 import { ViewportCanvas } from './components/ViewportCanvas';
-import { generateSampleImageCanvas, SAMPLE_IMAGES } from './engine/sampleGenerator';
+import { loadSampleImageElement, SAMPLE_IMAGES } from './engine/sampleGenerator';
 import { exportFullResolutionBlob } from './engine/webglRenderer';
 import { usePhotoEditor } from './hooks/usePhotoEditor';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -138,28 +138,32 @@ export function App() {
     [batchItems]
   );
 
-  const buildSampleItem = useCallback((idx: number): BatchPhotoItem => {
+  const buildSampleItem = useCallback(async (idx: number): Promise<BatchPhotoItem> => {
     const spec = SAMPLE_IMAGES[idx % SAMPLE_IMAGES.length];
-    const sampleCanvas = generateSampleImageCanvas(spec.id);
+    const loaded = await loadSampleImageElement(spec);
     return {
       id: `sample-${spec.id}`,
-      name: `${spec.label}.png`,
-      width: sampleCanvas.width,
-      height: sampleCanvas.height,
+      name: `${spec.label}.${loaded.ext}`,
+      width: loaded.width,
+      height: loaded.height,
       source: 'sample',
-      element: sampleCanvas,
-      thumbnailUrl: createThumbnailDataUrl(sampleCanvas, sampleCanvas.width, sampleCanvas.height),
+      element: loaded.element,
+      thumbnailUrl: createThumbnailDataUrl(loaded.element, loaded.width, loaded.height),
       selected: true,
     };
   }, []);
 
   // Load initial testable sample on mount and clean up object URLs on unmount
   useEffect(() => {
-    const initial = buildSampleItem(0);
-    setBatchItems([initial]);
-    setActivePhotoId(initial.id);
+    let cancelled = false;
+    void buildSampleItem(0).then((initial) => {
+      if (cancelled) return;
+      setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
+      setActivePhotoId((prev) => prev ?? initial.id);
+    });
 
     return () => {
+      cancelled = true;
       for (const item of batchItemsRef.current) {
         if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
       }
@@ -200,10 +204,10 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleCycleSample = () => {
+  const handleCycleSample = async () => {
     const next = (sampleIndex + 1) % SAMPLE_IMAGES.length;
     setSampleIndex(next);
-    const sampleItem = buildSampleItem(next);
+    const sampleItem = await buildSampleItem(next);
     setBatchItems((prev) => {
       const nonSample = prev.filter((item) => item.source !== 'sample');
       return [sampleItem, ...nonSample];
@@ -332,7 +336,7 @@ export function App() {
         onReset={resetAll}
         onOpenSync={() => setIsSyncOpen(true)}
         onOpenExport={() => setIsExportOpen(true)}
-        onCycleSample={handleCycleSample}
+        onCycleSample={() => void handleCycleSample()}
       />
 
       <input
