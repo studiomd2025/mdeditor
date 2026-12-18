@@ -1,4 +1,4 @@
-const CACHE_NAME = 'md-editor-shell-v3';
+const CACHE_NAME = 'md-editor-shell-v4';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/favicon.png', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

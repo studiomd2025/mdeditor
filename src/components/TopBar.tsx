@@ -52,11 +52,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand">
           <img src="/icons/favicon.png" alt="MD Editor" className="brand-icon" />
           <span className="brand-name">MD EDITOR</span>
-          <span className="brand-tag hide-sm">90s HD // DE-SYNTH</span>
+          <span className="brand-tag hide-lg">90s HD // DE-SYNTH</span>
         </div>
 
         {imageMeta && (
-          <div className="image-pill hide-md" title={imageMeta.name}>
+          <div className="image-pill hide-xl" title={imageMeta.name}>
             <span className="image-pill-name">{imageMeta.name}</span>
             <span className="image-pill-dims">
               {imageMeta.width}×{imageMeta.height}
@@ -73,7 +73,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Switch built-in test sample"
         >
           <Sparkles size={14} />
-          <span className="hide-sm">SAMPLE</span>
+          <span className="btn-label-lg">SAMPLE</span>
         </button>
 
         <button
@@ -83,10 +83,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Open one or multiple images"
         >
           <Upload size={14} />
-          <span>OPEN</span>
+          <span className="btn-label-sm">OPEN</span>
         </button>
 
-        <div className="toolbar-divider" />
+        <div className="toolbar-divider hide-xs" />
 
         <button
           type="button"
@@ -96,7 +96,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-pressed={showOriginal}
         >
           <Eye size={14} />
-          <span className="hide-sm">{showOriginal ? 'ORIGINAL' : 'COMPARE'}</span>
+          <span className="btn-label-lg">{showOriginal ? 'ORIGINAL' : 'COMPARE'}</span>
         </button>
 
         <button
@@ -107,7 +107,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-pressed={splitMode}
         >
           <Columns2 size={14} />
-          <span className="hide-md">SPLIT</span>
+          <span className="btn-label-xl">SPLIT</span>
         </button>
 
         <button
@@ -118,10 +118,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Reset all adjustments"
         >
           <RotateCcw size={14} />
-          <span className="hide-md">RESET</span>
+          <span className="btn-label-xl">RESET</span>
         </button>
 
-        <div className="toolbar-divider" />
+        <div className="toolbar-divider hide-xs" />
 
         {canInstallPwa && (
           <button
@@ -131,7 +131,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Install MD Editor as an app"
           >
             <Smartphone size={14} />
-            <span>APP</span>
+            <span className="btn-label-md">APP</span>
           </button>
         )}
 
@@ -142,7 +142,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Presets, JSON Backup & Cross-Device Sync"
         >
           <Cloud size={14} />
-          <span className="hide-sm">SYNC</span>
+          <span className="btn-label-lg">SYNC</span>
         </button>
 
         <button
@@ -153,7 +153,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Export photo or batch ZIP"
         >
           <Download size={14} />
-          <span>{selectedBatchCount > 1 ? `EXPORT (${selectedBatchCount})` : 'EXPORT'}</span>
+          <span className="btn-label-xs">
+            {selectedBatchCount > 1 ? `EXPORT (${selectedBatchCount})` : 'EXPORT'}
+          </span>
         </button>
       </div>
     </header>

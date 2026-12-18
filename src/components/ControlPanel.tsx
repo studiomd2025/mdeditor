@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   Aperture,
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   CircleDot,
   Copy,
   Film,
@@ -75,8 +76,56 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
 
+  // Resizable bottom drawer height for stacked / mobile layout (<= 900px)
+  const [panelHeight, setPanelHeight] = useState<number>(270);
+  const lastOpenHeightRef = useRef<number>(270);
+  const dragResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
+
   const builtIn = presets.filter((p) => p.category === 'built-in');
   const custom = presets.filter((p) => p.category === 'custom');
+
+  const isCollapsed = panelHeight <= 72;
+  const minPanelHeight = 56;
+  const getMaxPanelHeight = () => Math.max(240, Math.round(window.innerHeight * 0.72));
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('.sheet-collapse-btn')) return;
+    dragResizeRef.current = { startY: e.clientY, startHeight: panelHeight };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragResizeRef.current) return;
+    const dy = dragResizeRef.current.startY - e.clientY;
+    const next = Math.min(
+      getMaxPanelHeight(),
+      Math.max(minPanelHeight, Math.round(dragResizeRef.current.startHeight + dy))
+    );
+    setPanelHeight(next);
+    if (next > 110) {
+      lastOpenHeightRef.current = next;
+    }
+  };
+
+  const handleResizePointerUp = () => {
+    dragResizeRef.current = null;
+  };
+
+  const toggleCollapsed = () => {
+    if (isCollapsed) {
+      setPanelHeight(Math.max(220, lastOpenHeightRef.current));
+    } else {
+      if (panelHeight > 110) lastOpenHeightRef.current = panelHeight;
+      setPanelHeight(minPanelHeight);
+    }
+  };
+
+  const selectMobileTab = (tab: MobileTab) => {
+    setMobileTab(tab);
+    if (isCollapsed) {
+      setPanelHeight(Math.max(220, lastOpenHeightRef.current));
+    }
+  };
 
   const isOpticsEraActive = (preset: OpticsEraPreset) =>
     adjustments.halation === preset.values.halation &&
@@ -86,7 +135,32 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
     adjustments.distortion === preset.values.distortion;
 
   return (
-    <aside className="control-panel">
+    <aside
+      className={`control-panel ${isCollapsed ? 'is-collapsed' : ''}`}
+      style={{ '--mobile-panel-height': `${panelHeight}px` } as React.CSSProperties}
+    >
+      {/* Mobile/stacked draggable resize handle */}
+      <div
+        className="sheet-resizer"
+        onPointerDown={handleResizePointerDown}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        onDoubleClick={toggleCollapsed}
+        title="Drag up/down to resize controls (or tap chevron to collapse)"
+      >
+        <div className="sheet-grip" />
+        <button
+          type="button"
+          className="sheet-collapse-btn"
+          onClick={toggleCollapsed}
+          aria-label={isCollapsed ? 'Expand controls' : 'Collapse controls to view more photo'}
+          title={isCollapsed ? 'Expand controls' : 'Minimize controls'}
+        >
+          {isCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+      </div>
+
       {/* Mobile-only 5-tab bar */}
       <div className="mobile-tabs mobile-tabs-5" role="tablist">
         <button
@@ -94,7 +168,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="tab"
           aria-selected={mobileTab === 'looks'}
           className={`mobile-tab ${mobileTab === 'looks' ? 'is-active' : ''}`}
-          onClick={() => setMobileTab('looks')}
+          onClick={() => selectMobileTab('looks')}
         >
           <Sparkles size={12} />
           <span>LOOKS</span>
@@ -104,7 +178,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="tab"
           aria-selected={mobileTab === 'color'}
           className={`mobile-tab ${mobileTab === 'color' ? 'is-active' : ''}`}
-          onClick={() => setMobileTab('color')}
+          onClick={() => selectMobileTab('color')}
         >
           <Sliders size={12} />
           <span>COLOR</span>
@@ -114,7 +188,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="tab"
           aria-selected={mobileTab === 'grade'}
           className={`mobile-tab ${mobileTab === 'grade' ? 'is-active' : ''}`}
-          onClick={() => setMobileTab('grade')}
+          onClick={() => selectMobileTab('grade')}
         >
           <Activity size={12} />
           <span>CURVES</span>
@@ -124,7 +198,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="tab"
           aria-selected={mobileTab === 'optics'}
           className={`mobile-tab ${mobileTab === 'optics' ? 'is-active' : ''}`}
-          onClick={() => setMobileTab('optics')}
+          onClick={() => selectMobileTab('optics')}
         >
           <Aperture size={12} />
           <span>OPTICS</span>
@@ -134,7 +208,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="tab"
           aria-selected={mobileTab === 'desynth'}
           className={`mobile-tab ${mobileTab === 'desynth' ? 'is-active' : ''}`}
-          onClick={() => setMobileTab('desynth')}
+          onClick={() => selectMobileTab('desynth')}
         >
           <Wand2 size={12} />
           <span>SYNTH</span>

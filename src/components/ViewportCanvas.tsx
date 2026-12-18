@@ -39,6 +39,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [stageBounds, setStageBounds] = useState<{ width: number; height: number } | null>(null);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
@@ -123,6 +124,24 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const resetZoom = useCallback(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+  }, []);
+
+  // Track viewport stage dimensions so image always fills available space cleanly
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const updateBounds = () => {
+      setStageBounds({
+        width: Math.max(80, stage.clientWidth - 20),
+        height: Math.max(80, stage.clientHeight - 20),
+      });
+    };
+
+    updateBounds();
+    const ro = new ResizeObserver(updateBounds);
+    ro.observe(stage);
+    return () => ro.disconnect();
   }, []);
 
   // Initialize WebGL2 renderer once
@@ -408,7 +427,18 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
             transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
           }}
         >
-          <canvas ref={canvasRef} className="editor-canvas" />
+          <canvas
+            ref={canvasRef}
+            className="editor-canvas"
+            style={
+              stageBounds
+                ? {
+                    maxWidth: `${stageBounds.width}px`,
+                    maxHeight: `${stageBounds.height}px`,
+                  }
+                : undefined
+            }
+          />
 
           {splitMode && (
             <>
@@ -480,7 +510,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       )}
 
       {!splitMode && !showOriginal && zoom <= 1.01 && (
-        <div className="canvas-hint hide-sm">
+        <div className="canvas-hint hide-lg">
           Hold to compare · Scroll / double-click to zoom · Space to toggle
         </div>
       )}
