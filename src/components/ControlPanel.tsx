@@ -11,6 +11,7 @@ import {
   Copy,
   Crosshair,
   Eye,
+  EyeOff,
   Film,
   Info,
   LayoutGrid,
@@ -47,9 +48,11 @@ interface ControlPanelProps {
   selectedSelectiveId: string | null;
   isPlacingSelective: boolean;
   showSelectiveMask: boolean;
+  showSelectivePins: boolean;
   onSelectSelectiveId: (id: string | null) => void;
   onTogglePlacingSelective: () => void;
   onToggleSelectiveMask: () => void;
+  onToggleSelectivePins: () => void;
   onAddSelectivePoint: (x: number, y: number, mode?: 'auto' | 'manual') => void;
   onUpdateSelectivePoint: (id: string, patch: Partial<SelectivePoint>, label?: string) => void;
   onRemoveSelectivePoint: (id: string) => void;
@@ -98,9 +101,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   selectedSelectiveId,
   isPlacingSelective,
   showSelectiveMask,
+  showSelectivePins,
   onSelectSelectiveId,
   onTogglePlacingSelective,
   onToggleSelectiveMask,
+  onToggleSelectivePins,
   onAddSelectivePoint,
   onUpdateSelectivePoint,
   onRemoveSelectivePoint,
@@ -980,15 +985,27 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   </button>
 
                   {activeSelectivePoint && (
-                    <button
-                      type="button"
-                      className={`btn btn-ghost ${showSelectiveMask ? 'is-active' : ''}`}
-                      onClick={onToggleSelectiveMask}
-                      title="Preview selection mask on photo"
-                    >
-                      <Eye size={13} />
-                      <span>Mask</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className={`btn btn-ghost ${showSelectiveMask ? 'is-active' : ''}`}
+                        onClick={onToggleSelectiveMask}
+                        title="Preview selection mask on photo"
+                      >
+                        <Eye size={13} />
+                        <span>Mask</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`btn btn-ghost ${showSelectivePins ? 'is-active' : ''}`}
+                        onClick={onToggleSelectivePins}
+                        title={showSelectivePins ? 'Hide pins on photo (keeps edits active)' : 'Show pins on photo'}
+                      >
+                        {showSelectivePins ? <Eye size={13} /> : <EyeOff size={13} />}
+                        <span>{showSelectivePins ? 'Pins On' : 'Pins Off'}</span>
+                      </button>
+                    </>
                   )}
                 </div>
 

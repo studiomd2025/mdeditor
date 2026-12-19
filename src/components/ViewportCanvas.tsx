@@ -12,6 +12,8 @@ interface ViewportCanvasProps {
   selectedSelectiveId: string | null;
   isPlacingSelective: boolean;
   showSelectiveMask: boolean;
+  showSelectivePins: boolean;
+  isLoadingImage?: boolean;
   onSelectSelectiveId: (id: string) => void;
   onPlaceSelectivePoint: (x: number, y: number) => void;
   onMoveSelectivePoint: (id: string, x: number, y: number) => void;
@@ -36,6 +38,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   selectedSelectiveId,
   isPlacingSelective,
   showSelectiveMask,
+  showSelectivePins,
+  isLoadingImage = false,
   onSelectSelectiveId,
   onPlaceSelectivePoint,
   onMoveSelectivePoint,
@@ -478,13 +482,24 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
           <p>{webglError}</p>
         </div>
       ) : (
-        <div
-          ref={frameRef}
-          className="canvas-frame"
-          style={{
-            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-          }}
-        >
+        <>
+          {(!sourceElement || isLoadingImage) && (
+            <div className="viewport-loader" role="status" aria-live="polite">
+              <div className="viewport-loader-label">LOADING IMAGE…</div>
+              <div className="viewport-progress-track">
+                <div className="viewport-progress-bar" />
+              </div>
+            </div>
+          )}
+
+          <div
+            ref={frameRef}
+            className="canvas-frame"
+            style={{
+              display: sourceElement && !isLoadingImage ? 'flex' : 'none',
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            }}
+          >
           <canvas
             ref={canvasRef}
             className="editor-canvas"
@@ -518,7 +533,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
           )}
 
           {/* Selective Control Point Pins */}
-          {(adjustments.selectivePoints ?? []).map((pt, idx) => {
+          {showSelectivePins &&
+            (adjustments.selectivePoints ?? []).map((pt, idx) => {
             const isSelected = pt.id === selectedSelectiveId;
             return (
               <div
@@ -561,7 +577,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               </div>
             );
           })}
-        </div>
+          </div>
+        </>
       )}
 
       {/* Floating Zoom Controls (PC + Mobile) */}

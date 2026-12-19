@@ -161,6 +161,7 @@ export function App() {
   const [selectedSelectiveId, setSelectedSelectiveId] = useState<string | null>(null);
   const [isPlacingSelective, setIsPlacingSelective] = useState(false);
   const [showSelectiveMask, setShowSelectiveMask] = useState(false);
+  const [showSelectivePins, setShowSelectivePins] = useState(true);
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(
@@ -595,6 +596,7 @@ export function App() {
             selectedSelectiveId={selectedSelectiveId}
             isPlacingSelective={isPlacingSelective}
             showSelectiveMask={showSelectiveMask}
+            showSelectivePins={showSelectivePins}
             onSelectSelectiveId={(id) => setSelectedSelectiveId(id)}
             onPlaceSelectivePoint={(x, y) => {
               const id = addSelectivePoint(x, y, 'auto');
@@ -627,9 +629,11 @@ export function App() {
           selectedSelectiveId={selectedSelectiveId}
           isPlacingSelective={isPlacingSelective}
           showSelectiveMask={showSelectiveMask}
+          showSelectivePins={showSelectivePins}
           onSelectSelectiveId={setSelectedSelectiveId}
           onTogglePlacingSelective={() => setIsPlacingSelective((v) => !v)}
           onToggleSelectiveMask={() => setShowSelectiveMask((v) => !v)}
+          onToggleSelectivePins={() => setShowSelectivePins((v) => !v)}
           onAddSelectivePoint={(x, y, mode) => {
             const id = addSelectivePoint(x, y, mode);
             if (id) setSelectedSelectiveId(id);
