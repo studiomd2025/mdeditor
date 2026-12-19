@@ -9,12 +9,15 @@ import {
   ChevronUp,
   CircleDot,
   Copy,
+  Crosshair,
+  Eye,
   Film,
   Info,
   LayoutGrid,
   List,
   Palette,
   Pencil,
+  Plus,
   RotateCcw,
   Sliders,
   Sparkles,
@@ -22,17 +25,14 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useLookPreviews } from '../hooks/useLookPreviews';
-import {
-  OPTICS_ERA_PRESETS,
-  OpticsEraPreset,
-  ScalarAdjustmentKey,
-} from '../presets/builtInPresets';
+import { ScalarAdjustmentKey } from '../presets/builtInPresets';
 import {
   ColorGrading3Way,
   CurvePoint,
   EditAdjustments,
   GradeWheel,
   Preset,
+  SelectivePoint,
   ToneCurves,
 } from '../types/editor';
 import { ColorGradingWheels } from './ColorGradingWheels';
@@ -44,10 +44,18 @@ interface ControlPanelProps {
   presets: Preset[];
   activePresetId: string | null;
   hiddenBuiltInCount: number;
+  selectedSelectiveId: string | null;
+  isPlacingSelective: boolean;
+  showSelectiveMask: boolean;
+  onSelectSelectiveId: (id: string | null) => void;
+  onTogglePlacingSelective: () => void;
+  onToggleSelectiveMask: () => void;
+  onAddSelectivePoint: (x: number, y: number, mode?: 'auto' | 'manual') => void;
+  onUpdateSelectivePoint: (id: string, patch: Partial<SelectivePoint>, label?: string) => void;
+  onRemoveSelectivePoint: (id: string) => void;
   onUpdateAdjustment: (key: ScalarAdjustmentKey, value: number) => void;
   onUpdateCurveChannel: (channel: keyof ToneCurves, points: CurvePoint[]) => void;
   onUpdateColorGradeWheel: (band: keyof ColorGrading3Way, wheel: GradeWheel) => void;
-  onApplyOpticsPreset: (optics: OpticsEraPreset) => void;
   onApplyPreset: (preset: Preset) => void;
   onSavePresetClick: () => void;
   onShowRecipeInfo: (preset: Preset) => void;
@@ -87,10 +95,18 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   presets,
   activePresetId,
   hiddenBuiltInCount,
+  selectedSelectiveId,
+  isPlacingSelective,
+  showSelectiveMask,
+  onSelectSelectiveId,
+  onTogglePlacingSelective,
+  onToggleSelectiveMask,
+  onAddSelectivePoint,
+  onUpdateSelectivePoint,
+  onRemoveSelectivePoint,
   onUpdateAdjustment,
   onUpdateCurveChannel,
   onUpdateColorGradeWheel,
-  onApplyOpticsPreset,
   onApplyPreset,
   onSavePresetClick,
   onShowRecipeInfo,
@@ -108,10 +124,14 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
+  const [selectiveExpanded, setSelectiveExpanded] = useState(true);
   const [detailExpanded, setDetailExpanded] = useState(true);
   const [desynthExpanded, setDesynthExpanded] = useState(true);
 
   const lookPreviews = useLookPreviews(presets);
+  const selectivePoints = adjustments.selectivePoints ?? [];
+  const activeSelectivePoint =
+    selectivePoints.find((p) => p.id === selectedSelectiveId) ?? selectivePoints[0] ?? null;
 
   const handleSetLooksViewMode = (mode: LooksViewMode) => {
     setLooksViewMode(mode);
@@ -202,13 +222,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       setPanelHeight(Math.max(220, lastOpenHeightRef.current));
     }
   };
-
-  const isOpticsEraActive = (preset: OpticsEraPreset) =>
-    adjustments.halation === preset.values.halation &&
-    adjustments.edgeSoftness === preset.values.edgeSoftness &&
-    adjustments.chromaticAberration === preset.values.chromaticAberration &&
-    adjustments.vignette === preset.values.vignette &&
-    adjustments.distortion === preset.values.distortion;
 
   return (
     <aside
@@ -874,20 +887,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
             {opticsExpanded && (
               <div className="collapsible-body">
-                <div className="optics-chip-grid">
-                  {OPTICS_ERA_PRESETS.map((era) => (
-                    <button
-                      key={era.id}
-                      type="button"
-                      className={`optics-chip ${isOpticsEraActive(era) ? 'is-active' : ''}`}
-                      onClick={() => onApplyOpticsPreset(era)}
-                      title={era.subtitle}
-                    >
-                      {era.label}
-                    </button>
-                  ))}
-                </div>
-
                 <SliderControl
                   label="Lens Halation / Bloom"
                   hint="90S COATING GLOW"
@@ -934,6 +933,240 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onChange={(v) => onUpdateAdjustment('distortion', v)}
                   onReset={() => onUpdateAdjustment('distortion', 0)}
                 />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* SELECTIVE EDIT (SNAPSEED-STYLE AUTO & MANUAL) */}
+        <section className={`panel-section ${mobileTab === 'color' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setSelectiveExpanded((v) => !v)}
+              aria-expanded={selectiveExpanded}
+            >
+              <span className="section-title-group">
+                <Crosshair size={13} />
+                <span>Selective Edit ({selectivePoints.length}/8)</span>
+              </span>
+              {selectiveExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {selectiveExpanded && (
+              <div className="collapsible-body">
+                <div className="selective-toolbar">
+                  <button
+                    type="button"
+                    className={`btn btn-secondary ${isPlacingSelective ? 'is-active' : ''}`}
+                    disabled={selectivePoints.length >= 8}
+                    onClick={onTogglePlacingSelective}
+                    title="Tap anywhere on the photo to place a control point"
+                  >
+                    <Crosshair size={13} />
+                    <span>{isPlacingSelective ? 'Tap Photo…' : 'Tap Photo'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={selectivePoints.length >= 8}
+                    onClick={() => onAddSelectivePoint(0.5, 0.5, 'auto')}
+                    title="Add control point at center"
+                  >
+                    <Plus size={13} />
+                    <span>Add</span>
+                  </button>
+
+                  {activeSelectivePoint && (
+                    <button
+                      type="button"
+                      className={`btn btn-ghost ${showSelectiveMask ? 'is-active' : ''}`}
+                      onClick={onToggleSelectiveMask}
+                      title="Preview selection mask on photo"
+                    >
+                      <Eye size={13} />
+                      <span>Mask</span>
+                    </button>
+                  )}
+                </div>
+
+                {selectivePoints.length === 0 ? (
+                  <p className="field-note">
+                    Tap <strong>Tap Photo</strong> then click a face, sky, or object to adjust only that region (Auto matches tone/color; Manual uses a smooth radial brush).
+                  </p>
+                ) : (
+                  <>
+                    <div className="selective-point-pills">
+                      {selectivePoints.map((pt, idx) => {
+                        const isSelected = activeSelectivePoint?.id === pt.id;
+                        return (
+                          <div
+                            key={pt.id}
+                            className={`sel-pill ${isSelected ? 'is-active' : ''}`}
+                          >
+                            <button
+                              type="button"
+                              className="sel-pill-btn"
+                              onClick={() => onSelectSelectiveId(pt.id)}
+                            >
+                              P{idx + 1} · {pt.mode === 'auto' ? 'AUTO' : 'MAN'}
+                            </button>
+                            <button
+                              type="button"
+                              className="sel-pill-del"
+                              onClick={() => onRemoveSelectivePoint(pt.id)}
+                              title="Remove point"
+                              aria-label={`Remove selective point ${idx + 1}`}
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {activeSelectivePoint && (
+                      <>
+                        <div className="segmented-row">
+                          <button
+                            type="button"
+                            className={`seg-btn ${activeSelectivePoint.mode === 'auto' ? 'is-active' : ''}`}
+                            onClick={() =>
+                              onUpdateSelectivePoint(
+                                activeSelectivePoint.id,
+                                { mode: 'auto' },
+                                'Selective: Auto Smart'
+                              )
+                            }
+                          >
+                            Auto (Smart Tone)
+                          </button>
+                          <button
+                            type="button"
+                            className={`seg-btn ${activeSelectivePoint.mode === 'manual' ? 'is-active' : ''}`}
+                            onClick={() =>
+                              onUpdateSelectivePoint(
+                                activeSelectivePoint.id,
+                                { mode: 'manual' },
+                                'Selective: Manual Radial'
+                              )
+                            }
+                          >
+                            Manual (Radial)
+                          </button>
+                        </div>
+
+                        <SliderControl
+                          label="Radius"
+                          hint="AREA SIZE"
+                          value={activeSelectivePoint.radius}
+                          min={10}
+                          max={85}
+                          onChange={(v) =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { radius: v },
+                              `Selective Radius ${v}`
+                            )
+                          }
+                          onReset={() =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { radius: 32 },
+                              'Selective Radius 32'
+                            )
+                          }
+                        />
+                        <SliderControl
+                          label="Local Brightness"
+                          value={activeSelectivePoint.brightness}
+                          min={-100}
+                          max={100}
+                          bipolar
+                          onChange={(v) =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { brightness: v },
+                              `Selective Brightness ${v}`
+                            )
+                          }
+                          onReset={() =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { brightness: 0 },
+                              'Selective Brightness 0'
+                            )
+                          }
+                        />
+                        <SliderControl
+                          label="Local Contrast"
+                          value={activeSelectivePoint.contrast}
+                          min={-100}
+                          max={100}
+                          bipolar
+                          onChange={(v) =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { contrast: v },
+                              `Selective Contrast ${v}`
+                            )
+                          }
+                          onReset={() =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { contrast: 0 },
+                              'Selective Contrast 0'
+                            )
+                          }
+                        />
+                        <SliderControl
+                          label="Local Saturation"
+                          value={activeSelectivePoint.saturation}
+                          min={-100}
+                          max={100}
+                          bipolar
+                          onChange={(v) =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { saturation: v },
+                              `Selective Saturation ${v}`
+                            )
+                          }
+                          onReset={() =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { saturation: 0 },
+                              'Selective Saturation 0'
+                            )
+                          }
+                        />
+                        <SliderControl
+                          label="Local Warmth"
+                          value={activeSelectivePoint.warmth}
+                          min={-100}
+                          max={100}
+                          bipolar
+                          onChange={(v) =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { warmth: v },
+                              `Selective Warmth ${v}`
+                            )
+                          }
+                          onReset={() =>
+                            onUpdateSelectivePoint(
+                              activeSelectivePoint.id,
+                              { warmth: 0 },
+                              'Selective Warmth 0'
+                            )
+                          }
+                        />
+                      </>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>

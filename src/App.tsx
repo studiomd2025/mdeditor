@@ -114,7 +114,9 @@ export function App() {
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
-    applyOpticsPreset,
+    addSelectivePoint,
+    updateSelectivePoint,
+    removeSelectivePoint,
     applyPreset,
     resetAll,
     saveCustomPreset,
@@ -155,6 +157,10 @@ export function App() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [recipeInfoPreset, setRecipeInfoPreset] = useState<Preset | null>(null);
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
+
+  const [selectedSelectiveId, setSelectedSelectiveId] = useState<string | null>(null);
+  const [isPlacingSelective, setIsPlacingSelective] = useState(false);
+  const [showSelectiveMask, setShowSelectiveMask] = useState(false);
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(
@@ -586,6 +592,18 @@ export function App() {
             adjustments={adjustments}
             showOriginal={showOriginal}
             splitMode={splitMode}
+            selectedSelectiveId={selectedSelectiveId}
+            isPlacingSelective={isPlacingSelective}
+            showSelectiveMask={showSelectiveMask}
+            onSelectSelectiveId={(id) => setSelectedSelectiveId(id)}
+            onPlaceSelectivePoint={(x, y) => {
+              const id = addSelectivePoint(x, y, 'auto');
+              if (id) setSelectedSelectiveId(id);
+              setIsPlacingSelective(false);
+            }}
+            onMoveSelectivePoint={(id, x, y) =>
+              updateSelectivePoint(id, { x, y }, 'Selective: Move Point')
+            }
             onHoldCompareChange={setHoldOriginal}
             onFilesDrop={(files) => void handleLoadFiles(files, false)}
           />
@@ -606,10 +624,25 @@ export function App() {
           presets={allPresets}
           activePresetId={activePresetId}
           hiddenBuiltInCount={hiddenBuiltInCount}
+          selectedSelectiveId={selectedSelectiveId}
+          isPlacingSelective={isPlacingSelective}
+          showSelectiveMask={showSelectiveMask}
+          onSelectSelectiveId={setSelectedSelectiveId}
+          onTogglePlacingSelective={() => setIsPlacingSelective((v) => !v)}
+          onToggleSelectiveMask={() => setShowSelectiveMask((v) => !v)}
+          onAddSelectivePoint={(x, y, mode) => {
+            const id = addSelectivePoint(x, y, mode);
+            if (id) setSelectedSelectiveId(id);
+            setIsPlacingSelective(false);
+          }}
+          onUpdateSelectivePoint={updateSelectivePoint}
+          onRemoveSelectivePoint={(id) => {
+            removeSelectivePoint(id);
+            if (selectedSelectiveId === id) setSelectedSelectiveId(null);
+          }}
           onUpdateAdjustment={updateAdjustment}
           onUpdateCurveChannel={updateCurveChannel}
           onUpdateColorGradeWheel={updateColorGradeWheel}
-          onApplyOpticsPreset={applyOpticsPreset}
           onApplyPreset={applyPreset}
           onSavePresetClick={() => setIsSyncOpen(true)}
           onShowRecipeInfo={(preset) => setRecipeInfoPreset(preset)}

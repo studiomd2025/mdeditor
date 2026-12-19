@@ -36,6 +36,10 @@ interface UniformLocations {
   u_midLuma: WebGLUniformLocation | null;
   u_highTint: WebGLUniformLocation | null;
   u_highLuma: WebGLUniformLocation | null;
+  u_selCount: WebGLUniformLocation | null;
+  u_selPreviewIdx: WebGLUniformLocation | null;
+  u_selGeom: WebGLUniformLocation | null;
+  u_selAdj: WebGLUniformLocation | null;
   u_bypass: WebGLUniformLocation | null;
   u_splitX: WebGLUniformLocation | null;
   u_grainSeed: WebGLUniformLocation | null;
@@ -178,6 +182,10 @@ export class WebGLPhotoRenderer {
       u_midLuma: gl.getUniformLocation(p, 'u_midLuma'),
       u_highTint: gl.getUniformLocation(p, 'u_highTint'),
       u_highLuma: gl.getUniformLocation(p, 'u_highLuma'),
+      u_selCount: gl.getUniformLocation(p, 'u_selCount'),
+      u_selPreviewIdx: gl.getUniformLocation(p, 'u_selPreviewIdx'),
+      u_selGeom: gl.getUniformLocation(p, 'u_selGeom'),
+      u_selAdj: gl.getUniformLocation(p, 'u_selAdj'),
       u_bypass: gl.getUniformLocation(p, 'u_bypass'),
       u_splitX: gl.getUniformLocation(p, 'u_splitX'),
       u_grainSeed: gl.getUniformLocation(p, 'u_grainSeed'),
@@ -245,7 +253,13 @@ export class WebGLPhotoRenderer {
 
   public render(
     adjustments: EditAdjustments,
-    options: { bypass?: boolean; splitX?: number; targetWidth?: number; targetHeight?: number } = {}
+    options: {
+      bypass?: boolean;
+      splitX?: number;
+      targetWidth?: number;
+      targetHeight?: number;
+      selectivePreviewIdx?: number;
+    } = {}
   ): void {
     if (!this.texture || this.imageWidth === 0 || this.imageHeight === 0) return;
 
@@ -312,6 +326,29 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_midLuma, adjustments.colorGrade.midtones.luma / 50);
     gl.uniform3f(this.uniforms.u_highTint, hTint[0], hTint[1], hTint[2]);
     gl.uniform1f(this.uniforms.u_highLuma, adjustments.colorGrade.highlights.luma / 50);
+
+    // Upload up to 8 Selective Control Points
+    const pts = (adjustments.selectivePoints ?? []).slice(0, 8);
+    const geomArr = new Float32Array(8 * 4);
+    const adjArr = new Float32Array(8 * 4);
+    for (let i = 0; i < pts.length; i++) {
+      const pt = pts[i];
+      const base = i * 4;
+      const normRadius = 0.08 + ((pt.radius - 10) / 75) * 0.57;
+      geomArr[base] = pt.x;
+      geomArr[base + 1] = pt.y;
+      geomArr[base + 2] = Math.max(0.05, normRadius);
+      geomArr[base + 3] = pt.mode === 'auto' ? 1.0 : 0.0;
+
+      adjArr[base] = pt.brightness / 100;
+      adjArr[base + 1] = pt.contrast / 100;
+      adjArr[base + 2] = pt.saturation / 100;
+      adjArr[base + 3] = pt.warmth / 100;
+    }
+    gl.uniform1i(this.uniforms.u_selCount, pts.length);
+    gl.uniform1i(this.uniforms.u_selPreviewIdx, options.selectivePreviewIdx ?? -1);
+    gl.uniform4fv(this.uniforms.u_selGeom, geomArr);
+    gl.uniform4fv(this.uniforms.u_selAdj, adjArr);
 
     gl.uniform1f(this.uniforms.u_bypass, options.bypass ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.u_splitX, options.splitX ?? 0.0);

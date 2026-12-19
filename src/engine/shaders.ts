@@ -51,6 +51,12 @@ uniform float u_midLuma;
 uniform vec3 u_highTint;
 uniform float u_highLuma;
 
+// Selective Edit (up to 8 Snapseed-style Control Points)
+uniform int u_selCount;
+uniform int u_selPreviewIdx; // -1 = off, >= 0 = highlight mask of point index
+uniform vec4 u_selGeom[8];   // (x, y, radius, mode: 1.0 = auto smart, 0.0 = manual radial)
+uniform vec4 u_selAdj[8];    // (brightness, contrast, saturation, warmth)
+
 // Comparison controls
 uniform float u_bypass;           // 1.0 = original, 0.0 = graded
 uniform float u_splitX;           // 0.0..1.0 split line (<= 0.0 disables split)
@@ -300,6 +306,72 @@ vec3 apply90sColorBias(
   return outC;
 }
 
+float computeSelectiveMask(vec2 uv, vec3 origCol, vec4 geom) {
+  float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+  vec2 delta = (uv - geom.xy) * vec2(aspect, 1.0);
+  float dist = length(delta);
+  float radius = max(geom.z, 0.02);
+  if (dist >= radius) return 0.0;
+
+  // Smooth radial falloff
+  float t = dist / radius;
+  float spatial = 1.0 - smoothstep(0.0, 1.0, t * t);
+
+  // Auto mode (1.0): Snapseed-style U-Point color + luma similarity to tapped reference pixel
+  if (geom.w > 0.5) {
+    vec3 refCol = texture(u_image, clamp(geom.xy, vec2(0.0), vec2(1.0))).rgb;
+    float refLuma = getLuma(refCol);
+    float curLuma = getLuma(origCol);
+    float lumaDiff = abs(curLuma - refLuma);
+    float chromaDiff = length((origCol - vec3(curLuma)) - (refCol - vec3(refLuma)));
+    float colorSim = exp(-(lumaDiff * lumaDiff * 14.0 + chromaDiff * chromaDiff * 24.0));
+    return spatial * colorSim;
+  }
+
+  return spatial;
+}
+
+vec3 applySelectivePoints(vec2 uv, vec3 col, vec3 origCol) {
+  if (u_selCount <= 0) return col;
+
+  vec3 outC = col;
+  for (int i = 0; i < 8; i++) {
+    if (i >= u_selCount) break;
+    float mask = computeSelectiveMask(uv, origCol, u_selGeom[i]);
+    if (mask <= 0.001) continue;
+
+    vec4 adj = u_selAdj[i]; // brightness, contrast, saturation, warmth
+    vec3 localC = outC;
+
+    // Local Brightness (exposure stops)
+    if (abs(adj.x) > 0.001) {
+      localC *= exp2(adj.x * 1.25);
+    }
+    // Local Contrast
+    if (abs(adj.y) > 0.001) {
+      localC = applyContrast(localC, adj.y * 0.5);
+    }
+    // Local Saturation
+    if (abs(adj.z) > 0.001) {
+      localC = applyChromaControl(localC, adj.z, 0.0);
+    }
+    // Local Warmth
+    if (abs(adj.w) > 0.001) {
+      localC = applyWhiteBalance(localC, adj.w * 0.42, 0.0);
+    }
+
+    outC = mix(outC, clamp(localC, 0.0, 1.0), mask);
+  }
+
+  // Optional red mask overlay when user holds/toggles Preview Mask for a selected point
+  if (u_selPreviewIdx >= 0 && u_selPreviewIdx < u_selCount) {
+    float previewMask = computeSelectiveMask(uv, origCol, u_selGeom[u_selPreviewIdx]);
+    outC = mix(outC, vec3(0.18, 0.92, 0.78), previewMask * 0.48);
+  }
+
+  return clamp(outC, 0.0, 1.0);
+}
+
 vec3 apply3WayColorGrade(vec3 c) {
   float luma = getLuma(c);
   float shadowW = 1.0 - smoothstep(0.03, 0.52, luma);
@@ -420,6 +492,72 @@ vec3 applySharpenAndDetail(vec2 uv, vec3 col, float sharpen, float detail) {
   return outC;
 }
 
+float computeSelectiveMask(vec2 uv, vec3 origCol, vec4 geom) {
+  float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+  vec2 delta = (uv - geom.xy) * vec2(aspect, 1.0);
+  float dist = length(delta);
+  float radius = max(geom.z, 0.02);
+  if (dist >= radius) return 0.0;
+
+  // Smooth radial falloff
+  float t = dist / radius;
+  float spatial = 1.0 - smoothstep(0.0, 1.0, t * t);
+
+  // Auto mode (1.0): Snapseed-style U-Point color + luma similarity to tapped reference pixel
+  if (geom.w > 0.5) {
+    vec3 refCol = texture(u_image, clamp(geom.xy, vec2(0.0), vec2(1.0))).rgb;
+    float refLuma = getLuma(refCol);
+    float curLuma = getLuma(origCol);
+    float lumaDiff = abs(curLuma - refLuma);
+    float chromaDiff = length((origCol - vec3(curLuma)) - (refCol - vec3(refLuma)));
+    float colorSim = exp(-(lumaDiff * lumaDiff * 14.0 + chromaDiff * chromaDiff * 24.0));
+    return spatial * colorSim;
+  }
+
+  return spatial;
+}
+
+vec3 applySelectivePoints(vec2 uv, vec3 col, vec3 origCol) {
+  if (u_selCount <= 0) return col;
+
+  vec3 outC = col;
+  for (int i = 0; i < 8; i++) {
+    if (i >= u_selCount) break;
+    float mask = computeSelectiveMask(uv, origCol, u_selGeom[i]);
+    if (mask <= 0.001) continue;
+
+    vec4 adj = u_selAdj[i]; // brightness, contrast, saturation, warmth
+    vec3 localC = outC;
+
+    // Local Brightness (exposure stops)
+    if (abs(adj.x) > 0.001) {
+      localC *= exp2(adj.x * 1.25);
+    }
+    // Local Contrast
+    if (abs(adj.y) > 0.001) {
+      localC = applyContrast(localC, adj.y * 0.5);
+    }
+    // Local Saturation
+    if (abs(adj.z) > 0.001) {
+      localC = applyChromaControl(localC, adj.z, 0.0);
+    }
+    // Local Warmth
+    if (abs(adj.w) > 0.001) {
+      localC = applyWhiteBalance(localC, adj.w * 0.42, 0.0);
+    }
+
+    outC = mix(outC, clamp(localC, 0.0, 1.0), mask);
+  }
+
+  // Optional red mask overlay when user holds/toggles Preview Mask for a selected point
+  if (u_selPreviewIdx >= 0 && u_selPreviewIdx < u_selCount) {
+    float previewMask = computeSelectiveMask(uv, origCol, u_selGeom[u_selPreviewIdx]);
+    outC = mix(outC, vec3(0.18, 0.92, 0.78), previewMask * 0.48);
+  }
+
+  return clamp(outC, 0.0, 1.0);
+}
+
 void main() {
   vec4 originalSample = texture(u_image, v_texCoord);
   vec3 orig = originalSample.rgb;
@@ -497,7 +635,10 @@ void main() {
   // 14. Detail & Sharpen (micro-clarity + unsharp crispness before grain)
   col = applySharpenAndDetail(opticalUv, col, u_sharpen, u_detail);
 
-  // 15. Fine luminance-weighted film grain
+  // 15. Snapseed-style Selective Control Points (Auto smart / Manual radial)
+  col = applySelectivePoints(opticalUv, col, texture(u_image, opticalUv).rgb);
+
+  // 16. Fine luminance-weighted film grain
   if (u_grain > 0.001) {
     float luma = getLuma(col);
     float midtoneWeight = 4.0 * luma * (1.0 - luma);

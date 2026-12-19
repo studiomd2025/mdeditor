@@ -27,68 +27,8 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   yellowGoldWarmth: 0,
   curves: createDefaultCurves(),
   colorGrade: createDefaultColorGrade(),
+  selectivePoints: [],
 };
-
-export interface OpticsEraPreset {
-  id: string;
-  label: string;
-  subtitle: string;
-  values: Pick<
-    EditAdjustments,
-    'halation' | 'edgeSoftness' | 'chromaticAberration' | 'vignette' | 'distortion'
-  >;
-}
-
-export const OPTICS_ERA_PRESETS: OpticsEraPreset[] = [
-  {
-    id: 'clean-glass',
-    label: 'Clean Glass',
-    subtitle: 'Neutral optical baseline',
-    values: {
-      halation: 0,
-      edgeSoftness: 0,
-      chromaticAberration: 0,
-      vignette: 0,
-      distortion: 0,
-    },
-  },
-  {
-    id: '1992-35mm-prime',
-    label: '’92 35mm Prime',
-    subtitle: 'Gentle halation, warm corner falloff & subtle field curvature',
-    values: {
-      halation: 22,
-      edgeSoftness: 24,
-      chromaticAberration: 16,
-      vignette: 26,
-      distortion: 8,
-    },
-  },
-  {
-    id: '1994-broadcast-zoom',
-    label: '’94 Broadcast Zoom',
-    subtitle: 'ENG lens bloom, edge fringing & subtle telephoto geometry',
-    values: {
-      halation: 28,
-      edgeSoftness: 18,
-      chromaticAberration: 24,
-      vignette: 18,
-      distortion: -6,
-    },
-  },
-  {
-    id: '1991-compact-cam',
-    label: '’91 Compact 28mm',
-    subtitle: 'Point-and-shoot barrel curve, soft corners & rich vignette',
-    values: {
-      halation: 32,
-      edgeSoftness: 42,
-      chromaticAberration: 30,
-      vignette: 38,
-      distortion: 18,
-    },
-  },
-];
 
 export function cloneAdjustments(src: EditAdjustments): EditAdjustments {
   return {
@@ -104,6 +44,7 @@ export function cloneAdjustments(src: EditAdjustments): EditAdjustments {
       midtones: { ...src.colorGrade.midtones },
       highlights: { ...src.colorGrade.highlights },
     },
+    selectivePoints: (src.selectivePoints ?? []).map((pt) => ({ ...pt })),
   };
 }
 
@@ -154,6 +95,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
         midtones: { hue: 38, amount: 4, luma: 0 },
         highlights: { hue: 46, amount: 8, luma: 0 },
       },
+      selectivePoints: [],
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -204,6 +146,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
         midtones: { hue: 32, amount: 6, luma: 0 },
         highlights: { hue: 45, amount: 6, luma: -4 },
       },
+      selectivePoints: [],
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -254,6 +197,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
         midtones: { hue: 36, amount: 5, luma: 0 },
         highlights: { hue: 48, amount: 9, luma: -2 },
       },
+      selectivePoints: [],
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -294,13 +238,17 @@ export const BUILT_IN_PRESETS: Preset[] = [
         midtones: { hue: 200, amount: 5, luma: 2 },
         highlights: { hue: 50, amount: 6, luma: 0 },
       },
+      selectivePoints: [],
     },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
 ];
 
-export type ScalarAdjustmentKey = Exclude<keyof EditAdjustments, 'curves' | 'colorGrade'>;
+export type ScalarAdjustmentKey = Exclude<
+  keyof EditAdjustments,
+  'curves' | 'colorGrade' | 'selectivePoints'
+>;
 
 export const ADJUSTMENT_META: {
   key: ScalarAdjustmentKey;

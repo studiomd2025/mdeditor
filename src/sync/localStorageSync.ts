@@ -33,6 +33,9 @@ export function normalizeAdjustments(partial?: Partial<EditAdjustments> | null):
       midtones: { ...defGrade.midtones, ...(partial?.colorGrade?.midtones ?? {}) },
       highlights: { ...defGrade.highlights, ...(partial?.colorGrade?.highlights ?? {}) },
     },
+    selectivePoints: Array.isArray(partial?.selectivePoints)
+      ? partial.selectivePoints.map((pt) => ({ ...pt }))
+      : [],
   };
 }
 

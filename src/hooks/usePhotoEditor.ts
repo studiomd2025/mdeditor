@@ -5,7 +5,6 @@ import {
   BUILT_IN_PRESETS,
   cloneAdjustments,
   DEFAULT_ADJUSTMENTS,
-  OpticsEraPreset,
   ScalarAdjustmentKey,
 } from '../presets/builtInPresets';
 import {
@@ -33,6 +32,7 @@ import {
   HistoryEntry,
   Preset,
   SavedSessionState,
+  SelectivePoint,
   SyncStatus,
   ToneCurves,
 } from '../types/editor';
@@ -93,7 +93,8 @@ export function usePhotoEditor() {
     return (
       scalarChanged ||
       !areCurvesDefault(adjustments.curves) ||
-      !isColorGradeDefault(adjustments.colorGrade)
+      !isColorGradeDefault(adjustments.colorGrade) ||
+      (adjustments.selectivePoints?.length ?? 0) > 0
     );
   }, [adjustments]);
 
@@ -261,14 +262,68 @@ export function usePhotoEditor() {
     [scheduleDebouncedHistory]
   );
 
-  const applyOpticsPreset = useCallback(
-    (optics: OpticsEraPreset) => {
+  const addSelectivePoint = useCallback(
+    (x: number, y: number, mode: 'auto' | 'manual' = 'auto'): string | null => {
+      if ((adjustments.selectivePoints?.length ?? 0) >= 8) return null;
+      flushPendingHistory();
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      const id = `sel-${crypto.randomUUID()}`;
+      const point: SelectivePoint = {
+        id,
+        x: Math.min(0.98, Math.max(0.02, x)),
+        y: Math.min(0.98, Math.max(0.02, y)),
+        radius: 32,
+        mode,
+        brightness: 0,
+        contrast: 0,
+        saturation: 0,
+        warmth: 0,
+      };
+      setAdjustments((prev) => {
+        const next = {
+          ...prev,
+          selectivePoints: [...(prev.selectivePoints ?? []), point],
+        };
+        commitHistoryImmediate(`Selective: Add Point`, next, null);
+        return next;
+      });
+      return id;
+    },
+    [adjustments.selectivePoints, commitHistoryImmediate, flushPendingHistory]
+  );
+
+  const updateSelectivePoint = useCallback(
+    (id: string, patch: Partial<SelectivePoint>, historyLabel?: string) => {
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      setAdjustments((prev) => {
+        const next = {
+          ...prev,
+          selectivePoints: (prev.selectivePoints ?? []).map((pt) =>
+            pt.id === id ? { ...pt, ...patch } : pt
+          ),
+        };
+        if (historyLabel) {
+          scheduleDebouncedHistory(historyLabel, next, null);
+        }
+        return next;
+      });
+    },
+    [scheduleDebouncedHistory]
+  );
+
+  const removeSelectivePoint = useCallback(
+    (id: string) => {
       flushPendingHistory();
       hasPendingLocalEditRef.current = true;
       setActivePresetId(null);
       setAdjustments((prev) => {
-        const next = { ...prev, ...optics.values };
-        commitHistoryImmediate(`Optics: ${optics.label}`, next, null);
+        const next = {
+          ...prev,
+          selectivePoints: (prev.selectivePoints ?? []).filter((pt) => pt.id !== id),
+        };
+        commitHistoryImmediate('Selective: Remove Point', next, null);
         return next;
       });
     },
@@ -472,7 +527,9 @@ export function usePhotoEditor() {
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
-    applyOpticsPreset,
+    addSelectivePoint,
+    updateSelectivePoint,
+    removeSelectivePoint,
     applyPreset,
     resetAll,
     saveCustomPreset,

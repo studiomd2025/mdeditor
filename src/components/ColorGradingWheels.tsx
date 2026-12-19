@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { ColorGrading3Way, GradeWheel } from '../types/editor';
 import { SliderControl } from './SliderControl';
@@ -25,7 +25,33 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
   const wheelRef = useRef<HTMLDivElement | null>(null);
   const lastWheelTapRef = useRef<number | null>(null);
 
+  const [editingField, setEditingField] = useState<'hue' | 'amount' | null>(null);
+  const [draftVal, setDraftVal] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
   const activeWheel = colorGrade[band];
+
+  useEffect(() => {
+    if (editingField && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [editingField]);
+
+  const commitField = () => {
+    if (!editingField) return;
+    const parsed = Number(draftVal.trim());
+    if (draftVal.trim() !== '' && Number.isFinite(parsed)) {
+      if (editingField === 'hue') {
+        const wrapped = ((Math.round(parsed) % 360) + 360) % 360;
+        onChangeWheel(band, { ...activeWheel, hue: wrapped });
+      } else {
+        const clamped = Math.min(100, Math.max(0, Math.round(parsed)));
+        onChangeWheel(band, { ...activeWheel, amount: clamped });
+      }
+    }
+    setEditingField(null);
+  };
 
   const resetActiveBand = () => {
     const defHue = BANDS.find((b) => b.key === band)?.defaultHue ?? 0;
@@ -74,7 +100,10 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
               key={b.key}
               type="button"
               className={`grade-band-tab ${band === b.key ? 'is-active' : ''}`}
-              onClick={() => setBand(b.key)}
+              onClick={() => {
+                setEditingField(null);
+                setBand(b.key);
+              }}
             >
               <span
                 className="band-swatch"
@@ -135,12 +164,78 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
         <div className="wheel-readouts">
           <div className="wheel-stat">
             <span>HUE</span>
-            <strong>{activeWheel.hue}°</strong>
+            {editingField === 'hue' ? (
+              <input
+                ref={inputRef}
+                type="text"
+                inputMode="numeric"
+                className="slider-value-input"
+                value={draftVal}
+                aria-label="Hue angle"
+                onChange={(e) => setDraftVal(e.target.value)}
+                onBlur={commitField}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitField();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setEditingField(null);
+                  }
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="wheel-stat-btn"
+                onClick={() => {
+                  setDraftVal(String(activeWheel.hue));
+                  setEditingField('hue');
+                }}
+                title="Click to type Hue (0-359°)"
+              >
+                {activeWheel.hue}°
+              </button>
+            )}
           </div>
+
           <div className="wheel-stat">
             <span>TINT</span>
-            <strong>{activeWheel.amount}</strong>
+            {editingField === 'amount' ? (
+              <input
+                ref={inputRef}
+                type="text"
+                inputMode="numeric"
+                className="slider-value-input"
+                value={draftVal}
+                aria-label="Tint intensity"
+                onChange={(e) => setDraftVal(e.target.value)}
+                onBlur={commitField}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitField();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setEditingField(null);
+                  }
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="wheel-stat-btn"
+                onClick={() => {
+                  setDraftVal(String(activeWheel.amount));
+                  setEditingField('amount');
+                }}
+                title="Click to type Tint (0-100)"
+              >
+                {activeWheel.amount}
+              </button>
+            )}
           </div>
+
           <button
             type="button"
             className="btn btn-ghost wheel-reset-btn"
@@ -163,7 +258,7 @@ export const ColorGradingWheels: React.FC<ColorGradingWheelsProps> = ({
         onReset={() => onChangeWheel(band, { ...activeWheel, luma: 0 })}
       />
       <div className="curve-footnote">
-        Drag wheel to tint · Double-click / double-tap wheel to reset
+        Drag wheel to tint · Click Hue/Tint to type · Double-click wheel to reset
       </div>
     </div>
   );

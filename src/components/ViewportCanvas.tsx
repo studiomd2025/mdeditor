@@ -9,6 +9,12 @@ interface ViewportCanvasProps {
   adjustments: EditAdjustments;
   showOriginal: boolean;
   splitMode: boolean;
+  selectedSelectiveId: string | null;
+  isPlacingSelective: boolean;
+  showSelectiveMask: boolean;
+  onSelectSelectiveId: (id: string) => void;
+  onPlaceSelectivePoint: (x: number, y: number) => void;
+  onMoveSelectivePoint: (id: string, x: number, y: number) => void;
   onHoldCompareChange: (holding: boolean) => void;
   onFilesDrop: (files: File[]) => void;
 }
@@ -27,6 +33,12 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   adjustments,
   showOriginal,
   splitMode,
+  selectedSelectiveId,
+  isPlacingSelective,
+  showSelectiveMask,
+  onSelectSelectiveId,
+  onPlaceSelectivePoint,
+  onMoveSelectivePoint,
   onHoldCompareChange,
   onFilesDrop,
 }) => {
@@ -37,6 +49,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
 
   const [splitRatio, setSplitRatio] = useState(0.5);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [draggingPinId, setDraggingPinId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [stageBounds, setStageBounds] = useState<{ width: number; height: number } | null>(null);
@@ -196,6 +209,10 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   }, [sourceElement, imageMeta]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Re-render smoothly on slider / compare changes
+  const selectivePreviewIdx = showSelectiveMask
+    ? (adjustments.selectivePoints ?? []).findIndex((p) => p.id === selectedSelectiveId)
+    : -1;
+
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !sourceElement || !imageMeta) return;
@@ -204,11 +221,20 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       renderer.render(adjustments, {
         bypass: showOriginal,
         splitX: splitMode ? splitRatio : 0,
+        selectivePreviewIdx,
       });
     });
 
     return () => window.cancelAnimationFrame(rafId);
-  }, [adjustments, showOriginal, splitMode, splitRatio, sourceElement, imageMeta]);
+  }, [
+    adjustments,
+    showOriginal,
+    splitMode,
+    splitRatio,
+    selectivePreviewIdx,
+    sourceElement,
+    imageMeta,
+  ]);
 
   // Keyboard shortcuts for zoom (+ / - / 0)
   useEffect(() => {
@@ -240,6 +266,17 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     setSplitRatio(next);
   }, []);
 
+  const getCanvasNormalizedPoint = useCallback((clientX: number, clientY: number): Point | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: Math.min(0.98, Math.max(0.02, (clientX - rect.left) / rect.width)),
+      y: Math.min(0.98, Math.max(0.02, (clientY - rect.top) / rect.height)),
+    };
+  }, []);
+
   const handleStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (!sourceElement) return;
     e.preventDefault();
@@ -248,8 +285,18 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Ignore clicks on the zoom HUD buttons
+    // Ignore clicks on the zoom HUD buttons or selective pins (handled directly on pin)
     if ((e.target as HTMLElement).closest('.zoom-hud')) return;
+    if ((e.target as HTMLElement).closest('.selective-pin')) return;
+
+    // Place a new Selective Control Point if in placing mode
+    if (isPlacingSelective) {
+      const pt = getCanvasNormalizedPoint(e.clientX, e.clientY);
+      if (pt) {
+        onPlaceSelectivePoint(pt.x, pt.y);
+      }
+      return;
+    }
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -353,6 +400,14 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       return;
     }
 
+    if (draggingPinId) {
+      const pt = getCanvasNormalizedPoint(e.clientX, e.clientY);
+      if (pt) {
+        onMoveSelectivePoint(draggingPinId, pt.x, pt.y);
+      }
+      return;
+    }
+
     if (splitMode && isDraggingSplit) {
       updateSplitFromClientX(e.clientX);
       return;
@@ -381,6 +436,9 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     if (panDragRef.current?.pointerId === e.pointerId) {
       panDragRef.current = null;
     }
+    if (draggingPinId) {
+      setDraggingPinId(null);
+    }
     if (splitMode) {
       setIsDraggingSplit(false);
     } else {
@@ -402,7 +460,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   return (
     <main
       ref={stageRef}
-      className={`viewport-stage ${isDragOver ? 'is-drag-over' : ''} ${zoom > 1 ? 'is-zoomed' : ''}`}
+      className={`viewport-stage ${isDragOver ? 'is-drag-over' : ''} ${zoom > 1 ? 'is-zoomed' : ''} ${isPlacingSelective ? 'is-placing-selective' : ''}`}
       onWheel={handleStageWheel}
       onPointerDown={handleStagePointerDown}
       onPointerMove={handleStagePointerMove}
@@ -458,6 +516,51 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
           {!splitMode && showOriginal && (
             <div className="badge-overlay badge-center">ORIGINAL</div>
           )}
+
+          {/* Selective Control Point Pins */}
+          {(adjustments.selectivePoints ?? []).map((pt, idx) => {
+            const isSelected = pt.id === selectedSelectiveId;
+            return (
+              <div
+                key={pt.id}
+                className={`selective-pin ${isSelected ? 'is-selected' : ''}`}
+                style={{
+                  left: `${pt.x * 100}%`,
+                  top: `${pt.y * 100}%`,
+                }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onSelectSelectiveId(pt.id);
+                  setDraggingPinId(pt.id);
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  if (draggingPinId !== pt.id) return;
+                  e.stopPropagation();
+                  const nextPt = getCanvasNormalizedPoint(e.clientX, e.clientY);
+                  if (nextPt) {
+                    onMoveSelectivePoint(pt.id, nextPt.x, nextPt.y);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  setDraggingPinId(null);
+                }}
+                title={`P${idx + 1} (${pt.mode}) — drag to move`}
+              >
+                {isSelected && (
+                  <div
+                    className="selective-radius-ring"
+                    style={{
+                      width: `${pt.radius * 2.2}px`,
+                      height: `${pt.radius * 2.2}px`,
+                    }}
+                  />
+                )}
+                <span>P{idx + 1}</span>
+              </div>
+            );
+          })}
         </div>
       )}
 

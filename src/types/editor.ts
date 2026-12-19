@@ -22,6 +22,18 @@ export interface ColorGrading3Way {
   highlights: GradeWheel;
 }
 
+export interface SelectivePoint {
+  id: string;
+  x: number; // 0..1 normalized image X
+  y: number; // 0..1 normalized image Y
+  radius: number; // 10..85 (maps to 0.08..0.65)
+  mode: 'auto' | 'manual';
+  brightness: number; // -100..+100
+  contrast: number; // -100..+100
+  saturation: number; // -100..+100
+  warmth: number; // -100..+100
+}
+
 export interface EditAdjustments {
   /** Exposure in UI units: -100 to +100 */
   exposure: number;
@@ -73,6 +85,8 @@ export interface EditAdjustments {
   curves: ToneCurves;
   /** 3-way Shadows / Midtones / Highlights color grading */
   colorGrade: ColorGrading3Way;
+  /** Snapseed-style local selective control points */
+  selectivePoints: SelectivePoint[];
 }
 
 export interface Preset {
