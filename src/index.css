@@ -239,6 +239,47 @@ h4,
   color: var(--danger);
 }
 
+.sync-btn.is-offline {
+  color: var(--accent-warm);
+}
+
+.sync-btn.has-queued {
+  color: var(--accent-bright);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sync-pill.status-offline {
+  color: var(--accent-warm);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.queued-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.queued-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--accent-warm);
+  font-weight: 600;
+}
+
 .install-pwa-btn {
   border-color: rgba(45, 212, 191, 0.35);
   color: var(--accent-bright);

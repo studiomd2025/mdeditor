@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Cloud,
+  CloudOff,
   Columns2,
   Download,
   Eye,
@@ -24,6 +25,8 @@ interface TopBarProps {
   canRedo: boolean;
   historyCount: number;
   syncStatus: SyncStatus;
+  isOnline: boolean;
+  hasQueuedSync: boolean;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
   onUploadClick: () => void;
@@ -48,6 +51,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   canRedo,
   historyCount,
   syncStatus,
+  isOnline,
+  hasQueuedSync,
   canInstallPwa,
   onInstallPwa,
   onUploadClick,
@@ -187,12 +192,20 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          className={`btn btn-ghost sync-btn status-${syncStatus}`}
+          className={`btn btn-ghost sync-btn status-${syncStatus} ${!isOnline ? 'is-offline' : ''} ${hasQueuedSync ? 'has-queued' : ''}`}
           onClick={onOpenSync}
-          title="Presets, JSON Backup & Cross-Device Sync"
+          title={
+            !isOnline
+              ? 'Offline mode — edits saved locally (click to queue sync)'
+              : hasQueuedSync
+                ? 'Back online — queued sync ready to publish'
+                : 'Presets, Offline Status & Device Handoff'
+          }
         >
-          <Cloud size={14} />
-          <span className="btn-label-lg">SYNC</span>
+          {isOnline ? <Cloud size={14} /> : <CloudOff size={14} />}
+          <span className="btn-label-lg">
+            {!isOnline ? 'OFFLINE' : hasQueuedSync ? 'SYNC*' : 'SYNC'}
+          </span>
         </button>
 
         <button

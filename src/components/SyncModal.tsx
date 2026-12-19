@@ -1,18 +1,26 @@
 import React, { useRef, useState } from 'react';
 import {
   Check,
+  Clock,
+  CloudOff,
   Copy,
   Download,
+  HardDrive,
   Link2,
   Save,
   Smartphone,
   Upload,
+  Wifi,
   X,
 } from 'lucide-react';
+import { QueuedSyncMeta } from '../sync/offlineStore';
 
 interface SyncModalProps {
   isOpen: boolean;
+  isOnline: boolean;
+  queuedSync: QueuedSyncMeta | null;
   uploadedPhotoCount: number;
+  customPresetCount: number;
   onClose: () => void;
   onSavePreset: (name: string, description: string) => Promise<unknown>;
   onExportJson: () => string;
@@ -23,17 +31,24 @@ interface SyncModalProps {
     uploadedPhotos: number;
     photoWarning?: string;
   }>;
+  onQueueSync: (includePhotos: boolean) => Promise<void>;
+  onClearQueuedSync: () => Promise<void>;
   onLoadHandoff: (codeOrToken: string) => Promise<{ presetCount: number; photoCount: number }>;
 }
 
 export const SyncModal: React.FC<SyncModalProps> = ({
   isOpen,
+  isOnline,
+  queuedSync,
   uploadedPhotoCount,
+  customPresetCount,
   onClose,
   onSavePreset,
   onExportJson,
   onImportJson,
   onGenerateHandoff,
+  onQueueSync,
+  onClearQueuedSync,
   onLoadHandoff,
 }) => {
   const [presetName, setPresetName] = useState('');
@@ -73,12 +88,16 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     setPresetDesc('');
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (forcePhotos?: boolean) => {
     setIsGenerating(true);
     try {
-      const res = await onGenerateHandoff(includePhotos);
+      const usePhotos = forcePhotos ?? includePhotos;
+      const res = await onGenerateHandoff(usePhotos);
       setGeneratedCode(res.code);
       setGeneratedMode(res.mode);
+      if (queuedSync) {
+        await onClearQueuedSync();
+      }
       if (res.photoWarning) {
         setFeedback(`Code ${res.code} ready (photos skipped: ${res.photoWarning}).`);
       } else if (res.mode === 'cloud') {
@@ -86,13 +105,18 @@ export const SyncModal: React.FC<SyncModalProps> = ({
           res.uploadedPhotos > 0 ? ` + ${res.uploadedPhotos} photo(s)` : '';
         setFeedback(`Sync Code ${res.code} ready (recipes, progress${photoMsg})!`);
       } else {
-        setFeedback('Generated portable Sync Code (recipes & progress).');
+        setFeedback('Generated offline-portable Sync Code (recipes & progress).');
       }
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Unable to generate sync code.');
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleQueueOffline = async () => {
+    await onQueueSync(includePhotos);
+    setFeedback('Sync queued! When internet returns, open Sync and click "Publish Queued Sync Now".');
   };
 
   const handleApplyIncoming = async (e: React.FormEvent) => {
@@ -159,7 +183,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>Presets &amp; Zero-Login Device Handoff</h3>
+          <h3>Offline Workspace &amp; Device Handoff</h3>
           <button type="button" className="icon-close" onClick={onClose} aria-label="Close">
             <X size={18} />
           </button>
@@ -167,6 +191,62 @@ export const SyncModal: React.FC<SyncModalProps> = ({
 
         <div className="modal-body sync-modal-body">
           {feedback && <div className="status-banner">{feedback}</div>}
+
+          {/* Offline Storage & Connection Status */}
+          <div className="sync-card">
+            <div className="cloud-header">
+              <h4>
+                <HardDrive size={15} />
+                <span>Local Offline Workspace</span>
+              </h4>
+              <span className={`sync-pill ${isOnline ? 'status-synced' : 'status-offline'}`}>
+                {isOnline ? (
+                  <>
+                    <Wifi size={10} /> ONLINE
+                  </>
+                ) : (
+                  <>
+                    <CloudOff size={10} /> OFFLINE
+                  </>
+                )}
+              </span>
+            </div>
+            <p className="field-note">
+              Saved on this device: <strong>{uploadedPhotoCount}</strong> uploaded photo(s),{' '}
+              <strong>{customPresetCount}</strong> custom look(s), and your active slider progress. Everything works and persists without internet.
+            </p>
+
+            {queuedSync && (
+              <div className="queued-banner">
+                <div className="queued-banner-text">
+                  <Clock size={14} />
+                  <span>
+                    Sync queued ({new Date(queuedSync.queuedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                  </span>
+                </div>
+                <div className="action-row">
+                  {isOnline && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={isGenerating}
+                      onClick={() => void handleGenerate(queuedSync.includePhotos)}
+                    >
+                      <Link2 size={13} />
+                      <span>{isGenerating ? 'Syncing…' : 'Publish Queued Sync Now'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => void onClearQueuedSync()}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Zero-Login Instant Device Handoff (Photos + Recipes + Progress) */}
           <div className="sync-card">
@@ -177,7 +257,9 @@ export const SyncModal: React.FC<SyncModalProps> = ({
               </h4>
             </div>
             <p className="field-note">
-              Sends your <strong>uploaded photos, custom looks, and current slider progress</strong> to another device via a short Sync Code or Direct Link (launches the installed PWA on mobile).
+              {isOnline
+                ? 'Sends your uploaded photos, custom looks, and current slider progress to another device via a short Sync Code or Direct Link.'
+                : 'You are currently offline. Queue your sync for when internet returns, or generate an offline portable MD1: recipe code.'}
             </p>
 
             {uploadedPhotoCount > 0 && (
@@ -194,15 +276,37 @@ export const SyncModal: React.FC<SyncModalProps> = ({
             )}
 
             <div className="action-row">
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={isGenerating}
-                onClick={() => void handleGenerate()}
-              >
-                <Link2 size={14} />
-                <span>{isGenerating ? 'Packaging & Uploading…' : 'Generate Sync Code & Link'}</span>
-              </button>
+              {isOnline ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={isGenerating}
+                  onClick={() => void handleGenerate()}
+                >
+                  <Link2 size={14} />
+                  <span>{isGenerating ? 'Packaging & Uploading…' : 'Generate Sync Code & Link'}</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void handleQueueOffline()}
+                  >
+                    <Clock size={14} />
+                    <span>Queue Sync for When Online</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={isGenerating}
+                    onClick={() => void handleGenerate(false)}
+                  >
+                    <Link2 size={14} />
+                    <span>Offline Recipe Code (MD1:)</span>
+                  </button>
+                </>
+              )}
             </div>
 
             {generatedCode && directSyncUrl && (
@@ -245,7 +349,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
             <form className="inline-inputs" onSubmit={(e) => void handleApplyIncoming(e)}>
               <input
                 type="text"
-                placeholder="Paste Sync Code (e.g. MD-7K4P-92) or ?sync= link"
+                placeholder="Paste Sync Code (MD-XXXX-XX), MD1: token, or ?sync= link"
                 value={incomingCode}
                 onChange={(e) => setIncomingCode(e.target.value)}
               />

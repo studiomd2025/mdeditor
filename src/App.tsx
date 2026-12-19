@@ -14,6 +14,13 @@ import { loadSampleImageElement, SAMPLE_IMAGES } from './engine/sampleGenerator'
 import { exportFullResolutionBlob } from './engine/webglRenderer';
 import { usePhotoEditor } from './hooks/usePhotoEditor';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import {
+  loadOfflineWorkspacePhotos,
+  loadQueuedSyncMeta,
+  QueuedSyncMeta,
+  saveOfflineWorkspacePhotos,
+  saveQueuedSyncMeta,
+} from './sync/offlineStore';
 import { getSyncPhotoPublicUrl, HandoffPhotoRecord } from './sync/supabaseSync';
 import { BatchPhotoItem, ExportOptions, ImageMetadata, Preset } from './types/editor';
 
@@ -93,6 +100,7 @@ export function App() {
     adjustments,
     activePresetId,
     allPresets,
+    customPresets,
     hiddenBuiltInCount,
     isDirty,
     history,
@@ -132,6 +140,11 @@ export function App() {
   const [sampleIndex, setSampleIndex] = useState(0);
   const [batchItems, setBatchItems] = useState<BatchPhotoItem[]>([]);
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [queuedSync, setQueuedSync] = useState<QueuedSyncMeta | null>(null);
+  const workspaceHydratedRef = useRef(false);
 
   const [toggleOriginal, setToggleOriginal] = useState(false);
   const [holdOriginal, setHoldOriginal] = useState(false);
@@ -239,11 +252,100 @@ export function App() {
     [buildSampleItem, loadHandoff]
   );
 
-  // Load initial testable sample (and auto-apply ?sync=CODE if launched from a handoff link)
+  // Track online/offline state and load queued sync status
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    void loadQueuedSyncMeta().then((q) => {
+      if (q) setQueuedSync(q);
+    });
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Persist uploaded/sample workspace photos to IndexedDB for offline reopen
+  useEffect(() => {
+    if (!workspaceHydratedRef.current) return;
+    void saveOfflineWorkspacePhotos(batchItems, activePhotoId);
+  }, [batchItems, activePhotoId]);
+
+  const handleQueueSync = useCallback(async (includePhotos: boolean) => {
+    const meta: QueuedSyncMeta = {
+      queuedAt: new Date().toISOString(),
+      includePhotos,
+    };
+    setQueuedSync(meta);
+    await saveQueuedSyncMeta(meta);
+  }, []);
+
+  const handleClearQueuedSync = useCallback(async () => {
+    setQueuedSync(null);
+    await saveQueuedSyncMeta(null);
+  }, []);
+
+  // Load ?sync=CODE, or restore offline IndexedDB workspace, or fall back to sample 0
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const syncParam = params.get('sync');
+
+    const loadDefaultSample = async () => {
+      const initial = await buildSampleItem(0);
+      if (cancelled) return;
+      setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
+      setActivePhotoId((prev) => prev ?? initial.id);
+      workspaceHydratedRef.current = true;
+    };
+
+    const restoreOfflineOrSample = async () => {
+      const offlineRecords = await loadOfflineWorkspacePhotos();
+      if (cancelled) return;
+      if (offlineRecords.length === 0) {
+        await loadDefaultSample();
+        return;
+      }
+
+      const restored: BatchPhotoItem[] = [];
+      let nextActiveId: string | null = null;
+      for (const rec of offlineRecords) {
+        if (rec.source === 'sample') {
+          const idx = Math.max(
+            0,
+            SAMPLE_IMAGES.findIndex((s) => `sample-${s.id}` === rec.id)
+          );
+          const sample = await buildSampleItem(idx);
+          sample.selected = rec.selected;
+          restored.push(sample);
+          if (rec.isActive) nextActiveId = sample.id;
+        } else if (rec.blob) {
+          try {
+            const file = new File([rec.blob], rec.name, {
+              type: rec.blob.type || 'image/jpeg',
+            });
+            const item = await loadFileAsBatchItem(file);
+            item.id = rec.id;
+            item.selected = rec.selected;
+            restored.push(item);
+            if (rec.isActive) nextActiveId = item.id;
+          } catch {
+            // Skip unreadable blob
+          }
+        }
+      }
+
+      if (cancelled) return;
+      if (restored.length > 0) {
+        setBatchItems(restored);
+        setActivePhotoId(nextActiveId ?? restored[0].id);
+        workspaceHydratedRef.current = true;
+      } else {
+        await loadDefaultSample();
+      }
+    };
 
     if (syncParam) {
       void handleLoadHandoffCode(syncParam)
@@ -251,30 +353,16 @@ export function App() {
           const cleanUrl = `${window.location.origin}${window.location.pathname}`;
           window.history.replaceState({}, '', cleanUrl);
           if (!cancelled && res.photoCount === 0) {
-            void buildSampleItem(0).then((initial) => {
-              if (!cancelled) {
-                setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
-                setActivePhotoId((prev) => prev ?? initial.id);
-              }
-            });
+            void restoreOfflineOrSample();
+          } else {
+            workspaceHydratedRef.current = true;
           }
         })
         .catch(() => {
-          if (!cancelled) {
-            void buildSampleItem(0).then((initial) => {
-              if (!cancelled) {
-                setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
-                setActivePhotoId((prev) => prev ?? initial.id);
-              }
-            });
-          }
+          if (!cancelled) void restoreOfflineOrSample();
         });
     } else {
-      void buildSampleItem(0).then((initial) => {
-        if (cancelled) return;
-        setBatchItems((prev) => (prev.length === 0 ? [initial] : prev));
-        setActivePhotoId((prev) => prev ?? initial.id);
-      });
+      void restoreOfflineOrSample();
     }
 
     return () => {
@@ -461,6 +549,8 @@ export function App() {
         canRedo={canRedo}
         historyCount={history.length}
         syncStatus={syncStatus}
+        isOnline={isOnline}
+        hasQueuedSync={Boolean(queuedSync)}
         canInstallPwa={canInstallPwa}
         onInstallPwa={() => void triggerPwaInstall()}
         onUploadClick={() => fileInputRef.current?.click()}
@@ -544,7 +634,10 @@ export function App() {
 
       <SyncModal
         isOpen={isSyncOpen}
+        isOnline={isOnline}
+        queuedSync={queuedSync}
         uploadedPhotoCount={uploadedPhotoCount}
+        customPresetCount={customPresets.length}
         onClose={() => setIsSyncOpen(false)}
         onSavePreset={saveCustomPreset}
         onExportJson={exportPresetsJson}
@@ -556,6 +649,8 @@ export function App() {
             includePhotos,
           })
         }
+        onQueueSync={handleQueueSync}
+        onClearQueuedSync={handleClearQueuedSync}
         onLoadHandoff={handleLoadHandoffCode}
       />
 

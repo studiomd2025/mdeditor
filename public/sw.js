@@ -1,9 +1,10 @@
-const CACHE_NAME = 'md-editor-shell-v12';
+const CACHE_NAME = 'md-editor-shell-v13';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icons/favicon.png',
+  '/icons/apple-touch-icon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/samples/sample-portrait-1990.jpg',
@@ -31,35 +32,48 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never intercept Supabase or third-party API/font requests
-  if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigation so Cloudflare updates appear immediately
+  // Cache Google Fonts stylesheets & font files for offline typography
+  const isGoogleFont =
+    url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+
+  if (url.origin !== self.location.origin && !isGoogleFont) {
+    return;
+  }
+
+  // Network-first for HTML navigation so Cloudflare updates appear when online,
+  // with full offline fallback to cached /index.html (preserving ?sync= URL params)
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(async () => {
+          const cached = await caches.match('/index.html');
+          return cached || Response.error();
+        })
     );
     return;
   }
 
-  // Cache-first with background refresh for static app assets
+  // Stale-while-revalidate for JS/CSS bundles, samples, icons, and Google Fonts
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)
         .then((res) => {
-          if (res.ok) {
+          if (res && (res.ok || res.type === 'opaque')) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
+
       return cached || networkFetch;
     })
   );
