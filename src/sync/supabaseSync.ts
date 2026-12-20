@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { BatchPhotoItem } from '../types/editor';
+import { BatchPhotoItem, EditAdjustments } from '../types/editor';
 import { PresetBundle } from './localStorageSync';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -16,6 +16,8 @@ export interface HandoffPhotoRecord {
   source: 'upload' | 'sample';
   selected: boolean;
   isActive: boolean;
+  adjustments?: EditAdjustments;
+  activePresetId?: string | null;
   storagePath?: string;
 }
 
@@ -135,6 +137,8 @@ export async function createCloudHandoff(
         source: 'sample',
         selected: item.selected,
         isActive,
+        adjustments: item.adjustments,
+        activePresetId: item.activePresetId,
       });
       continue;
     }
@@ -164,6 +168,8 @@ export async function createCloudHandoff(
           source: 'upload',
           selected: item.selected,
           isActive,
+          adjustments: item.adjustments,
+          activePresetId: item.activePresetId,
           storagePath,
         });
       }

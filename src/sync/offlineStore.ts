@@ -1,4 +1,4 @@
-import { BatchPhotoItem } from '../types/editor';
+import { BatchPhotoItem, EditAdjustments } from '../types/editor';
 
 const DB_NAME = 'mdeditor-offline-v1';
 const DB_VERSION = 1;
@@ -14,6 +14,8 @@ export interface OfflinePhotoRecord {
   selected: boolean;
   isActive: boolean;
   order: number;
+  adjustments?: EditAdjustments;
+  activePresetId?: string | null;
   blob?: Blob;
 }
 
@@ -71,6 +73,8 @@ export async function saveOfflineWorkspacePhotos(
         selected: item.selected,
         isActive: item.id === activePhotoId,
         order: idx,
+        adjustments: item.adjustments,
+        activePresetId: item.activePresetId,
         blob: await itemToBlob(item),
       }))
     );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckSquare, Plus, Square, X } from 'lucide-react';
+import { CheckSquare, CopyCheck, Plus, Square, X } from 'lucide-react';
 import { BatchPhotoItem } from '../types/editor';
 
 interface FilmstripBarProps {
@@ -8,6 +8,7 @@ interface FilmstripBarProps {
   onSelectActive: (id: string) => void;
   onToggleSelected: (id: string) => void;
   onToggleSelectAll: () => void;
+  onApplyToSelected: () => void;
   onRemoveItem: (id: string) => void;
   onAddPhotosClick: () => void;
 }
@@ -18,6 +19,7 @@ export const FilmstripBar: React.FC<FilmstripBarProps> = ({
   onSelectActive,
   onToggleSelected,
   onToggleSelectAll,
+  onApplyToSelected,
   onRemoveItem,
   onAddPhotosClick,
 }) => {
@@ -33,20 +35,33 @@ export const FilmstripBar: React.FC<FilmstripBarProps> = ({
           BATCH ({selectedCount}/{items.length})
         </span>
         {items.length > 1 && (
-          <button
-            type="button"
-            className="filmstrip-text-btn"
-            onClick={onToggleSelectAll}
-            title={allSelected ? 'Deselect all photos' : 'Select all photos'}
-          >
-            {allSelected ? 'NONE' : 'ALL'}
-          </button>
+          <div className="filmstrip-btn-row">
+            <button
+              type="button"
+              className="filmstrip-text-btn"
+              onClick={onToggleSelectAll}
+              title={allSelected ? 'Deselect all photos' : 'Select all photos'}
+            >
+              {allSelected ? 'NONE' : 'ALL'}
+            </button>
+            <button
+              type="button"
+              className="filmstrip-text-btn filmstrip-apply-btn"
+              disabled={selectedCount === 0}
+              onClick={onApplyToSelected}
+              title={`Copy current photo's look & sliders to ${selectedCount} checked photo(s)`}
+            >
+              <CopyCheck size={10} />
+              <span>APPLY ({selectedCount})</span>
+            </button>
+          </div>
         )}
       </div>
 
       <div className="filmstrip-track">
         {items.map((item) => {
           const isActive = item.id === activeId;
+          const hasEdits = Boolean(item.activePresetId);
           return (
             <div
               key={item.id}
@@ -61,6 +76,8 @@ export const FilmstripBar: React.FC<FilmstripBarProps> = ({
                 <img src={item.thumbnailUrl} alt={item.name} />
               </button>
 
+              {hasEdits && <span className="thumb-edited-dot" title="Look applied" />}
+
               <button
                 type="button"
                 className="thumb-check-btn"
@@ -68,7 +85,7 @@ export const FilmstripBar: React.FC<FilmstripBarProps> = ({
                   e.stopPropagation();
                   onToggleSelected(item.id);
                 }}
-                title={item.selected ? 'Exclude from batch export' : 'Include in batch export'}
+                title={item.selected ? 'Exclude from batch apply & export' : 'Include in batch apply & export'}
                 aria-label={`Toggle batch selection for ${item.name}`}
               >
                 {item.selected ? <CheckSquare size={12} /> : <Square size={12} />}

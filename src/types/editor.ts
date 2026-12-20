@@ -127,6 +127,8 @@ export interface BatchPhotoItem {
   element: HTMLImageElement | HTMLCanvasElement;
   thumbnailUrl: string;
   selected: boolean;
+  adjustments: EditAdjustments;
+  activePresetId: string | null;
   objectUrl?: string;
   file?: File;
 }

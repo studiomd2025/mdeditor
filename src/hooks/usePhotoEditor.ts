@@ -351,6 +351,20 @@ export function usePhotoEditor() {
     commitHistoryImmediate('Reset All', next, null);
   }, [commitHistoryImmediate, flushPendingHistory]);
 
+  const loadPhotoState = useCallback(
+    (nextAdj: EditAdjustments, nextPresetId: string | null, label?: string) => {
+      flushPendingHistory();
+      hasPendingLocalEditRef.current = true;
+      const cloned = cloneAdjustments(nextAdj);
+      setAdjustments(cloned);
+      setActivePresetId(nextPresetId);
+      if (label) {
+        commitHistoryImmediate(label, cloned, nextPresetId);
+      }
+    },
+    [commitHistoryImmediate, flushPendingHistory]
+  );
+
   const saveCustomPreset = useCallback(
     async (name: string, description = '') => {
       const now = new Date().toISOString();
@@ -532,6 +546,7 @@ export function usePhotoEditor() {
     removeSelectivePoint,
     applyPreset,
     resetAll,
+    loadPhotoState,
     saveCustomPreset,
     deletePreset,
     restoreBuiltInPresets,

@@ -14,6 +14,8 @@ import { loadSampleImageElement, SAMPLE_IMAGES } from './engine/sampleGenerator'
 import { exportFullResolutionBlob } from './engine/webglRenderer';
 import { usePhotoEditor } from './hooks/usePhotoEditor';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { cloneAdjustments, DEFAULT_ADJUSTMENTS } from './presets/builtInPresets';
+import { normalizeAdjustments } from './sync/localStorageSync';
 import {
   loadOfflineWorkspacePhotos,
   loadQueuedSyncMeta,
@@ -58,6 +60,8 @@ function loadFileAsBatchItem(file: File): Promise<BatchPhotoItem> {
         element: img,
         thumbnailUrl: createThumbnailDataUrl(img, img.naturalWidth, img.naturalHeight),
         selected: true,
+        adjustments: cloneAdjustments(DEFAULT_ADJUSTMENTS),
+        activePresetId: null,
         objectUrl,
         file,
       });
@@ -88,6 +92,8 @@ function loadRemoteUrlAsBatchItem(record: HandoffPhotoRecord, url: string): Prom
           img.naturalHeight || record.height
         ),
         selected: record.selected,
+        adjustments: normalizeAdjustments(record.adjustments),
+        activePresetId: record.activePresetId ?? null,
       });
     };
     img.onerror = () => reject(new Error(`Could not load synced photo ${record.name}`));
@@ -119,6 +125,7 @@ export function App() {
     removeSelectivePoint,
     applyPreset,
     resetAll,
+    loadPhotoState,
     saveCustomPreset,
     deletePreset,
     restoreBuiltInPresets,
@@ -209,6 +216,8 @@ export function App() {
       element: loaded.element,
       thumbnailUrl: createThumbnailDataUrl(loaded.element, loaded.width, loaded.height),
       selected: true,
+      adjustments: cloneAdjustments(DEFAULT_ADJUSTMENTS),
+      activePresetId: null,
     };
   }, []);
 
@@ -230,6 +239,8 @@ export function App() {
           );
           const sample = await buildSampleItem(idx);
           sample.selected = rec.selected;
+          sample.adjustments = normalizeAdjustments(rec.adjustments);
+          sample.activePresetId = rec.activePresetId ?? null;
           restored.push(sample);
           if (rec.isActive) nextActiveId = sample.id;
         } else if (rec.storagePath) {
@@ -251,7 +262,10 @@ export function App() {
           if (old.objectUrl) URL.revokeObjectURL(old.objectUrl);
         }
         setBatchItems(restored);
-        setActivePhotoId(nextActiveId ?? restored[0].id);
+        const targetId = nextActiveId ?? restored[0].id;
+        setActivePhotoId(targetId);
+        const targetItem = restored.find((i) => i.id === targetId) ?? restored[0];
+        loadPhotoState(targetItem.adjustments, targetItem.activePresetId);
       }
 
       return { presetCount, photoCount: restored.length };
@@ -273,6 +287,22 @@ export function App() {
       window.removeEventListener('offline', onOffline);
     };
   }, []);
+
+  // Keep the active photo's own adjustments & preset ID synced as you edit
+  useEffect(() => {
+    if (!activePhotoId) return;
+    setBatchItems((prev) =>
+      prev.map((item) =>
+        item.id === activePhotoId
+          ? {
+              ...item,
+              adjustments: cloneAdjustments(adjustments),
+              activePresetId,
+            }
+          : item
+      )
+    );
+  }, [adjustments, activePresetId, activePhotoId]);
 
   // Persist uploaded/sample workspace photos to IndexedDB for offline reopen
   useEffect(() => {
@@ -326,6 +356,8 @@ export function App() {
           );
           const sample = await buildSampleItem(idx);
           sample.selected = rec.selected;
+          sample.adjustments = normalizeAdjustments(rec.adjustments);
+          sample.activePresetId = rec.activePresetId ?? null;
           restored.push(sample);
           if (rec.isActive) nextActiveId = sample.id;
         } else if (rec.blob) {
@@ -336,6 +368,10 @@ export function App() {
             const item = await loadFileAsBatchItem(file);
             item.id = rec.id;
             item.selected = rec.selected;
+            if (rec.adjustments) {
+              item.adjustments = normalizeAdjustments(rec.adjustments);
+              item.activePresetId = rec.activePresetId ?? null;
+            }
             restored.push(item);
             if (rec.isActive) nextActiveId = item.id;
           } catch {
@@ -346,8 +382,22 @@ export function App() {
 
       if (cancelled) return;
       if (restored.length > 0) {
+        const targetId = nextActiveId ?? restored[0].id;
         setBatchItems(restored);
-        setActivePhotoId(nextActiveId ?? restored[0].id);
+        setActivePhotoId(targetId);
+        const targetItem = restored.find((i) => i.id === targetId) ?? restored[0];
+        if (offlineRecords.some((r) => Boolean(r.adjustments))) {
+          loadPhotoState(targetItem.adjustments, targetItem.activePresetId);
+        } else {
+          // Migrate legacy single-session adjustments onto the active photo
+          setBatchItems((prev) =>
+            prev.map((p) =>
+              p.id === targetId
+                ? { ...p, adjustments: cloneAdjustments(adjustments), activePresetId }
+                : p
+            )
+          );
+        }
         workspaceHydratedRef.current = true;
       } else {
         await loadDefaultSample();
@@ -398,7 +448,8 @@ export function App() {
       return [...prev, ...loaded];
     });
     setActivePhotoId(loaded[0].id);
-  }, []);
+    loadPhotoState(loaded[0].adjustments, loaded[0].activePresetId, `Opened ${loaded[0].name}`);
+  }, [loadPhotoState]);
 
   // Spacebar Before/After + Ctrl/Cmd+Z Undo & Ctrl/Cmd+Y / Shift+Z Redo
   useEffect(() => {
@@ -440,6 +491,32 @@ export function App() {
     setActivePhotoId(sampleItem.id);
   };
 
+  const handleSelectActivePhoto = useCallback(
+    (id: string) => {
+      if (id === activePhotoId) return;
+      const target = batchItemsRef.current.find((item) => item.id === id);
+      if (!target) return;
+      setActivePhotoId(id);
+      setSelectedSelectiveId(null);
+      loadPhotoState(target.adjustments, target.activePresetId, `Switch: ${target.name}`);
+    },
+    [activePhotoId, loadPhotoState]
+  );
+
+  const handleApplyToSelected = useCallback(() => {
+    setBatchItems((prev) =>
+      prev.map((item) =>
+        item.selected
+          ? {
+              ...item,
+              adjustments: cloneAdjustments(adjustments),
+              activePresetId,
+            }
+          : item
+      )
+    );
+  }, [adjustments, activePresetId]);
+
   const handleToggleSelected = useCallback((id: string) => {
     setBatchItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item))
@@ -460,12 +537,16 @@ export function App() {
         if (target?.objectUrl) URL.revokeObjectURL(target.objectUrl);
         const remaining = prev.filter((i) => i.id !== id);
         if (activePhotoId === id) {
-          setActivePhotoId(remaining[0]?.id ?? null);
+          const nextItem = remaining[0];
+          setActivePhotoId(nextItem?.id ?? null);
+          if (nextItem) {
+            loadPhotoState(nextItem.adjustments, nextItem.activePresetId);
+          }
         }
         return remaining;
       });
     },
-    [activePhotoId]
+    [activePhotoId, loadPhotoState]
   );
 
   const handleExportSingle = async (options: ExportOptions) => {
@@ -509,11 +590,12 @@ export function App() {
         const item = targets[i];
         setExportProgress({ current: i + 1, total: targets.length });
 
+        const itemAdj = item.id === activeItem?.id ? adjustments : item.adjustments;
         const blob = await exportFullResolutionBlob(
           item.element,
           item.width,
           item.height,
-          adjustments,
+          itemAdj,
           options
         );
 
@@ -613,9 +695,10 @@ export function App() {
           <FilmstripBar
             items={batchItems}
             activeId={activeItem?.id ?? null}
-            onSelectActive={setActivePhotoId}
+            onSelectActive={handleSelectActivePhoto}
             onToggleSelected={handleToggleSelected}
             onToggleSelectAll={handleToggleSelectAll}
+            onApplyToSelected={handleApplyToSelected}
             onRemoveItem={handleRemoveBatchItem}
             onAddPhotosClick={() => fileInputRef.current?.click()}
           />
