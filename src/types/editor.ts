@@ -41,18 +41,24 @@ export interface EditAdjustments {
   contrast: number;
   /** Saturation in UI units: -100 to +100 */
   saturation: number;
+  /** Vibrance (protects skin & vivid tones): -100 to +100 */
+  vibrance: number;
   /** White balance temperature (cool <-> warm): -100 to +100 */
   warmth: number;
   /** White balance tint (green <-> magenta): -100 to +100 */
   tint: number;
   /** Detail panel: Sharpen (0 to 100) */
   sharpen: number;
-  /** Detail panel: Micro-contrast / Clarity Detail (0 to 100) */
+  /** Detail panel: Micro-contrast / Clarity (-100 to +100) */
   detail: number;
   /** Micro-softening / AI edge taming: 0 to 100 */
   softness: number;
   /** Fine film grain overlay: 0 to 100 */
   grain: number;
+  /** Grain monochrome mode: 0 = color micro-variation, 1 = pure monochrome luminance */
+  grainMono: number;
+  /** Grain particle size: 0 (fine) to 100 (medium-coarse) */
+  grainSize: number;
   /** Soft highlight roll-off compression: 0 to 100 */
   highlightRolloff: number;
   /** Tames hyper-saturated synthetic AI chromas: 0 to 100 */
@@ -61,6 +67,8 @@ export interface EditAdjustments {
   blackAnchor: number;
   /** Subtle 90s optical lens lateral chromatic aberration: 0 to 100 */
   chromaticAberration: number;
+  /** Chromatic aberration fringe mode: 0 = R/B, 1 = Cyan/Magenta */
+  caMode: number;
   /** 1990s Optics: Highlight halation & multicoated lens bloom: 0 to 100 */
   halation: number;
   /** 1990s Optics: Radial lens corner softness / field curvature: 0 to 100 */

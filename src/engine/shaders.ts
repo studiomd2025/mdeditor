@@ -22,16 +22,20 @@ uniform vec2 u_texelSize;
 uniform float u_exposure;         // EV stops, e.g. -1.6 .. +1.6
 uniform float u_contrast;         // -0.6 .. +0.6
 uniform float u_saturation;       // -1.0 .. +1.0
+uniform float u_vibrance;         // -1.0 .. +1.0
 uniform float u_warmth;           // -0.4 .. +0.4
 uniform float u_tint;             // -0.4 .. +0.4
 uniform float u_sharpen;          // 0.0 .. 1.0
-uniform float u_detail;           // 0.0 .. 1.0
+uniform float u_detail;           // -1.0 .. +1.0
 uniform float u_softness;         // 0.0 .. 1.0
 uniform float u_grain;            // 0.0 .. 1.0
+uniform float u_grainMono;        // 0.0 .. 1.0
+uniform float u_grainSize;        // 0.0 .. 1.0
 uniform float u_highlightRolloff; // 0.0 .. 1.0
 uniform float u_chromaTame;       // 0.0 .. 1.0
 uniform float u_blackAnchor;      // -0.5 .. +0.5
 uniform float u_chromaticAberration; // 0.0 .. 1.0
+uniform float u_caMode;           // 0.0 = R/B, 1.0 = Cyan/Magenta
 uniform float u_halation;         // 0.0 .. 1.0
 uniform float u_edgeSoftness;     // 0.0 .. 1.0
 uniform float u_vignette;         // 0.0 .. 1.0
@@ -79,14 +83,14 @@ float hash12(vec2 p) {
 }
 
 // Triangular-distributed noise (-1.0 to +1.0) looks much more like film grain than uniform noise
-vec3 filmNoise(vec2 pixelCoord, float seed) {
+vec3 filmNoise(vec2 pixelCoord, float seed, float monoAmount) {
   vec2 p = pixelCoord + vec2(seed * 17.3, seed * 31.7);
   float r1 = hash12(p) - hash12(p + vec2(13.7, 7.9));
   float r2 = hash12(p + vec2(3.1, 5.7)) - hash12(p + vec2(19.3, 2.3));
   float r3 = hash12(p + vec2(7.3, 11.1)) - hash12(p + vec2(23.9, 17.1));
-  // Mostly luminance grain with subtle organic color micro-variation
+  // Pure luminance grain when monoAmount = 1.0, or subtle organic color micro-variation
   float mono = r1;
-  return mix(vec3(mono), vec3(r1, r2, r3), 0.22);
+  return mix(vec3(mono), vec3(r1, r2, r3), 0.22 * (1.0 - clamp(monoAmount, 0.0, 1.0)));
 }
 
 // Resolution-aware 9-tap Gaussian micro-softening to tame harsh AI sharpening/aliasing
@@ -173,7 +177,7 @@ vec3 applyContrast(vec3 c, float contrast) {
   return clamp(mix(linear, sCurve, 0.25), 0.0, 1.5);
 }
 
-vec3 applyChromaControl(vec3 c, float saturation, float chromaTame) {
+vec3 applyChromaControl(vec3 c, float saturation, float vibrance, float chromaTame) {
   float luma = getLuma(c);
   vec3 gray = vec3(luma);
   vec3 diff = c - gray;
@@ -187,13 +191,24 @@ vec3 applyChromaControl(vec3 c, float saturation, float chromaTame) {
     diff *= tameFactor;
   }
 
-  // Natural vibrance-weighted saturation: protects already-vivid tones when boosting
-  float currentSat = length(diff);
-  float boostScale = saturation > 0.0
-    ? (1.0 + saturation * (1.0 - smoothstep(0.15, 0.65, currentSat) * 0.42))
+  // Uniform saturation scaling
+  float satScale = saturation > 0.0
+    ? (1.0 + saturation * (1.0 - smoothstep(0.15, 0.65, length(diff)) * 0.25))
     : (1.0 + saturation);
+  diff *= max(0.0, satScale);
 
-  return clamp(gray + diff * max(0.0, boostScale), 0.0, 1.0);
+  // Vibrance: selectively boosts/mutes low-chroma tones while protecting skin & vivid colors
+  if (abs(vibrance) > 0.001) {
+    float vibSat = length(diff);
+    float mutedWeight = 1.0 - smoothstep(0.08, 0.55, vibSat);
+    float skinMask = clamp((c.r - c.b) * 2.2, 0.0, 1.0) *
+      clamp(1.0 - abs(c.g - mix(c.b, c.r, 0.48)) * 3.0, 0.0, 1.0);
+    float skinProtect = vibrance > 0.0 ? (1.0 - skinMask * 0.45) : 1.0;
+    float vibScale = 1.0 + vibrance * 0.85 * (0.35 + 0.65 * mutedWeight) * skinProtect;
+    diff *= max(0.0, vibScale);
+  }
+
+  return clamp(gray + diff, 0.0, 1.0);
 }
 
 float rgbToHue(vec3 c) {
@@ -388,7 +403,7 @@ vec3 applyOpticalVignette(vec3 col, vec2 uv, float amount) {
 }
 
 vec3 applySharpenAndDetail(vec2 uv, vec3 col, float sharpen, float detail) {
-  if (sharpen <= 0.001 && detail <= 0.001) return col;
+  if (sharpen <= 0.001 && abs(detail) <= 0.001) return col;
 
   float minDim = min(u_resolution.x, u_resolution.y);
   float scale = clamp(minDim / 900.0, 0.85, 2.2);
@@ -408,7 +423,7 @@ vec3 applySharpenAndDetail(vec2 uv, vec3 col, float sharpen, float detail) {
     outC = clamp(outC + vec3(limited * sharpen * 1.45), 0.0, 1.0);
   }
 
-  if (detail > 0.001) {
+  if (abs(detail) > 0.001) {
     vec2 d = u_texelSize * 4.5 * scale;
     vec3 c0 = texture(u_image, clamp(uv + vec2(-d.x, -d.y), vec2(0.0), vec2(1.0))).rgb;
     vec3 c1 = texture(u_image, clamp(uv + vec2( d.x, -d.y), vec2(0.0), vec2(1.0))).rgb;
@@ -420,7 +435,8 @@ vec3 applySharpenAndDetail(vec2 uv, vec3 col, float sharpen, float detail) {
     float midDiff = clamp(centerL - localL, -0.24, 0.24);
     float luma = getLuma(outC);
     float midWeight = 0.35 + 0.65 * clamp(4.0 * luma * (1.0 - luma), 0.0, 1.0);
-    outC = clamp(outC + vec3(midDiff * detail * 0.95 * midWeight), 0.0, 1.0);
+    float detailGain = detail > 0.0 ? 0.95 : 0.85;
+    outC = clamp(outC + vec3(midDiff * detail * detailGain * midWeight), 0.0, 1.0);
   }
 
   return outC;
@@ -519,10 +535,20 @@ void main() {
   vec3 col = sampleSoftened(opticalUv, effectiveSoftness);
   if (u_chromaticAberration > 0.001) {
     vec2 caShift = fromCenter * (u_chromaticAberration * 0.011) * (0.35 + 1.5 * radial);
-    vec2 uvR = clamp(opticalUv + caShift, vec2(0.0), vec2(1.0));
-    vec2 uvB = clamp(opticalUv - caShift, vec2(0.0), vec2(1.0));
-    col.r = sampleSoftened(uvR, effectiveSoftness).r;
-    col.b = sampleSoftened(uvB, effectiveSoftness).b;
+    if (u_caMode > 0.5) {
+      // Cyan / Magenta lateral fringe
+      vec2 uvR = clamp(opticalUv + caShift, vec2(0.0), vec2(1.0));
+      vec2 uvG = clamp(opticalUv - caShift * 0.85, vec2(0.0), vec2(1.0));
+      vec2 uvB = clamp(opticalUv + caShift * 0.35, vec2(0.0), vec2(1.0));
+      col.r = sampleSoftened(uvR, effectiveSoftness).r;
+      col.g = sampleSoftened(uvG, effectiveSoftness).g;
+      col.b = sampleSoftened(uvB, effectiveSoftness).b;
+    } else {
+      vec2 uvR = clamp(opticalUv + caShift, vec2(0.0), vec2(1.0));
+      vec2 uvB = clamp(opticalUv - caShift, vec2(0.0), vec2(1.0));
+      col.r = sampleSoftened(uvR, effectiveSoftness).r;
+      col.b = sampleSoftened(uvB, effectiveSoftness).b;
+    }
   }
 
   // 3. Early 90s multicoated lens bloom / halation around bright highlights
@@ -543,8 +569,8 @@ void main() {
   // 8. Solid black anchor
   col = applyBlackAnchor(col, u_blackAnchor);
 
-  // 9. Saturation & synthetic chroma taming
-  col = applyChromaControl(col, u_saturation, u_chromaTame);
+  // 9. Saturation, vibrance & synthetic chroma taming
+  col = applyChromaControl(col, u_saturation, u_vibrance, u_chromaTame);
 
   // 10. 90s Color Bias (6 channels: Blue/Cyan, Magenta, Orange, Red, Green, Yellow)
   col = apply90sColorBias(
@@ -577,8 +603,9 @@ void main() {
     float luma = getLuma(col);
     float midtoneWeight = 4.0 * luma * (1.0 - luma);
     float weight = 0.25 + 0.75 * clamp(midtoneWeight, 0.0, 1.0);
-    vec2 grainPixel = floor(v_texCoord * u_resolution * 0.85);
-    vec3 noise = filmNoise(grainPixel, u_grainSeed);
+    float grainScale = mix(1.0, 0.42, clamp(u_grainSize, 0.0, 1.0));
+    vec2 grainPixel = floor(v_texCoord * u_resolution * grainScale);
+    vec3 noise = filmNoise(grainPixel, u_grainSeed, u_grainMono);
     col = clamp(col + noise * (u_grain * 0.095) * weight, 0.0, 1.0);
   }
 

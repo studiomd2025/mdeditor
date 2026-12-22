@@ -722,6 +722,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onReset={() => onUpdateAdjustment('saturation', 0)}
                 />
                 <SliderControl
+                  label="Vibrance"
+                  hint="SKIN-SAFE"
+                  value={adjustments.vibrance}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('vibrance', v)}
+                  onReset={() => onUpdateAdjustment('vibrance', 0)}
+                />
+                <SliderControl
                   label="Warmth"
                   hint="COOL ↔ WARM"
                   value={adjustments.warmth}
@@ -912,13 +922,31 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 />
                 <SliderControl
                   label="Chromatic Aberration"
-                  hint="R/B LENS FRINGE"
+                  hint={adjustments.caMode >= 0.5 ? 'C/M LENS FRINGE' : 'R/B LENS FRINGE'}
                   value={adjustments.chromaticAberration}
                   min={0}
                   max={100}
                   onChange={(v) => onUpdateAdjustment('chromaticAberration', v)}
                   onReset={() => onUpdateAdjustment('chromaticAberration', 0)}
                 />
+                <div className="toggle-pill-row" style={{ display: 'flex', gap: '6px', marginTop: '-4px', marginBottom: '6px' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost ${adjustments.caMode < 0.5 ? 'is-active' : ''}`}
+                    style={{ flex: 1, fontSize: '10px', padding: '4px 6px' }}
+                    onClick={() => onUpdateAdjustment('caMode', 0)}
+                  >
+                    R / B Fringe
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost ${adjustments.caMode >= 0.5 ? 'is-active' : ''}`}
+                    style={{ flex: 1, fontSize: '10px', padding: '4px 6px' }}
+                    onClick={() => onUpdateAdjustment('caMode', 1)}
+                  >
+                    Cyan / Mag Fringe
+                  </button>
+                </div>
                 <SliderControl
                   label="Optical Vignette"
                   hint="CORNER FALLOFF"
@@ -1218,10 +1246,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 />
                 <SliderControl
                   label="Detail"
-                  hint="MICRO-CONTRAST"
+                  hint="CLARITY (- SOFT / + CRISP)"
                   value={adjustments.detail}
-                  min={0}
+                  min={-100}
                   max={100}
+                  bipolar
                   onChange={(v) => onUpdateAdjustment('detail', v)}
                   onReset={() => onUpdateAdjustment('detail', 0)}
                 />
@@ -1259,12 +1288,39 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 />
                 <SliderControl
                   label="Grain"
-                  hint="35MM FILM"
+                  hint={adjustments.grainMono >= 0.5 ? 'MONO LUMINA' : '35MM FILM'}
                   value={adjustments.grain}
                   min={0}
                   max={100}
                   onChange={(v) => onUpdateAdjustment('grain', v)}
                   onReset={() => onUpdateAdjustment('grain', 0)}
+                />
+                <div className="toggle-pill-row" style={{ display: 'flex', gap: '6px', marginTop: '-4px', marginBottom: '6px' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost ${adjustments.grainMono < 0.5 ? 'is-active' : ''}`}
+                    style={{ flex: 1, fontSize: '10px', padding: '4px 6px' }}
+                    onClick={() => onUpdateAdjustment('grainMono', 0)}
+                  >
+                    Color Film
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost ${adjustments.grainMono >= 0.5 ? 'is-active' : ''}`}
+                    style={{ flex: 1, fontSize: '10px', padding: '4px 6px' }}
+                    onClick={() => onUpdateAdjustment('grainMono', 1)}
+                  >
+                    Mono (Non-Color)
+                  </button>
+                </div>
+                <SliderControl
+                  label="Grain Size"
+                  hint="FINE ↔ MEDIUM"
+                  value={adjustments.grainSize}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateAdjustment('grainSize', v)}
+                  onReset={() => onUpdateAdjustment('grainSize', 20)}
                 />
                 <SliderControl
                   label="Highlight Roll-off"

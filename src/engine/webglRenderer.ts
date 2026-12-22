@@ -10,16 +10,20 @@ interface UniformLocations {
   u_exposure: WebGLUniformLocation | null;
   u_contrast: WebGLUniformLocation | null;
   u_saturation: WebGLUniformLocation | null;
+  u_vibrance: WebGLUniformLocation | null;
   u_warmth: WebGLUniformLocation | null;
   u_tint: WebGLUniformLocation | null;
   u_sharpen: WebGLUniformLocation | null;
   u_detail: WebGLUniformLocation | null;
   u_softness: WebGLUniformLocation | null;
   u_grain: WebGLUniformLocation | null;
+  u_grainMono: WebGLUniformLocation | null;
+  u_grainSize: WebGLUniformLocation | null;
   u_highlightRolloff: WebGLUniformLocation | null;
   u_chromaTame: WebGLUniformLocation | null;
   u_blackAnchor: WebGLUniformLocation | null;
   u_chromaticAberration: WebGLUniformLocation | null;
+  u_caMode: WebGLUniformLocation | null;
   u_halation: WebGLUniformLocation | null;
   u_edgeSoftness: WebGLUniformLocation | null;
   u_vignette: WebGLUniformLocation | null;
@@ -156,16 +160,20 @@ export class WebGLPhotoRenderer {
       u_exposure: gl.getUniformLocation(p, 'u_exposure'),
       u_contrast: gl.getUniformLocation(p, 'u_contrast'),
       u_saturation: gl.getUniformLocation(p, 'u_saturation'),
+      u_vibrance: gl.getUniformLocation(p, 'u_vibrance'),
       u_warmth: gl.getUniformLocation(p, 'u_warmth'),
       u_tint: gl.getUniformLocation(p, 'u_tint'),
       u_sharpen: gl.getUniformLocation(p, 'u_sharpen'),
       u_detail: gl.getUniformLocation(p, 'u_detail'),
       u_softness: gl.getUniformLocation(p, 'u_softness'),
       u_grain: gl.getUniformLocation(p, 'u_grain'),
+      u_grainMono: gl.getUniformLocation(p, 'u_grainMono'),
+      u_grainSize: gl.getUniformLocation(p, 'u_grainSize'),
       u_highlightRolloff: gl.getUniformLocation(p, 'u_highlightRolloff'),
       u_chromaTame: gl.getUniformLocation(p, 'u_chromaTame'),
       u_blackAnchor: gl.getUniformLocation(p, 'u_blackAnchor'),
       u_chromaticAberration: gl.getUniformLocation(p, 'u_chromaticAberration'),
+      u_caMode: gl.getUniformLocation(p, 'u_caMode'),
       u_halation: gl.getUniformLocation(p, 'u_halation'),
       u_edgeSoftness: gl.getUniformLocation(p, 'u_edgeSoftness'),
       u_vignette: gl.getUniformLocation(p, 'u_vignette'),
@@ -295,16 +303,20 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_exposure, (adjustments.exposure / 100) * 1.6);
     gl.uniform1f(this.uniforms.u_contrast, (adjustments.contrast / 100) * 0.55);
     gl.uniform1f(this.uniforms.u_saturation, adjustments.saturation / 100);
+    gl.uniform1f(this.uniforms.u_vibrance, (adjustments.vibrance ?? 0) / 100);
     gl.uniform1f(this.uniforms.u_warmth, (adjustments.warmth / 100) * 0.45);
     gl.uniform1f(this.uniforms.u_tint, (adjustments.tint / 100) * 0.4);
     gl.uniform1f(this.uniforms.u_sharpen, adjustments.sharpen / 100);
     gl.uniform1f(this.uniforms.u_detail, adjustments.detail / 100);
     gl.uniform1f(this.uniforms.u_softness, adjustments.softness / 100);
     gl.uniform1f(this.uniforms.u_grain, adjustments.grain / 100);
+    gl.uniform1f(this.uniforms.u_grainMono, adjustments.grainMono ?? 0);
+    gl.uniform1f(this.uniforms.u_grainSize, (adjustments.grainSize ?? 20) / 100);
     gl.uniform1f(this.uniforms.u_highlightRolloff, adjustments.highlightRolloff / 100);
     gl.uniform1f(this.uniforms.u_chromaTame, adjustments.chromaTame / 100);
     gl.uniform1f(this.uniforms.u_blackAnchor, (adjustments.blackAnchor / 50) * 0.5);
     gl.uniform1f(this.uniforms.u_chromaticAberration, adjustments.chromaticAberration / 100);
+    gl.uniform1f(this.uniforms.u_caMode, adjustments.caMode ?? 0);
     gl.uniform1f(this.uniforms.u_halation, adjustments.halation / 100);
     gl.uniform1f(this.uniforms.u_edgeSoftness, adjustments.edgeSoftness / 100);
     gl.uniform1f(this.uniforms.u_vignette, adjustments.vignette / 100);
