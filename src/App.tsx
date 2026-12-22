@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
-import { CollageModal } from './components/CollageModal';
+import { CollagePage } from './components/CollagePage';
 import { ControlPanel } from './components/ControlPanel';
 import { EditPresetModal } from './components/EditPresetModal';
 import { ExportModal } from './components/ExportModal';
@@ -628,6 +628,15 @@ export function App() {
 
   const showOriginal = toggleOriginal || holdOriginal;
 
+  if (isCollageOpen) {
+    return (
+      <CollagePage
+        batchItems={batchItems}
+        onBack={() => setIsCollageOpen(false)}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <TopBar
@@ -743,12 +752,6 @@ export function App() {
           onResetBuiltInPreset={resetPresetToDefault}
         />
       </div>
-
-      <CollageModal
-        isOpen={isCollageOpen}
-        batchItems={batchItems}
-        onClose={() => setIsCollageOpen(false)}
-      />
 
       <ExportModal
         isOpen={isExportOpen}
