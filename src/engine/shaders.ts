@@ -489,7 +489,7 @@ vec3 applySelectivePoints(vec2 uv, vec3 col, vec3 origCol) {
     }
     // Local Saturation
     if (abs(adj.z) > 0.001) {
-      localC = applyChromaControl(localC, adj.z, 0.0);
+      localC = applyChromaControl(localC, adj.z, 0.0, 0.0);
     }
     // Local Warmth
     if (abs(adj.w) > 0.001) {
