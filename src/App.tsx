@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
+import { CollageModal } from './components/CollageModal';
 import { ControlPanel } from './components/ControlPanel';
 import { EditPresetModal } from './components/EditPresetModal';
 import { ExportModal } from './components/ExportModal';
@@ -160,6 +161,7 @@ export function App() {
   const [splitMode, setSplitMode] = useState(false);
 
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isCollageOpen, setIsCollageOpen] = useState(false);
   const [isSyncOpen, setIsSyncOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [recipeInfoPreset, setRecipeInfoPreset] = useState<Preset | null>(null);
@@ -192,7 +194,7 @@ export function App() {
       height: activeItem.height,
       source: activeItem.source,
     };
-  }, [activeItem]);
+  }, [activeItem?.name, activeItem?.width, activeItem?.height, activeItem?.source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedBatchItems = useMemo(
     () => batchItems.filter((item) => item.selected),
@@ -650,6 +652,7 @@ export function App() {
         onToggleSplit={() => setSplitMode((v) => !v)}
         onReset={resetAll}
         onOpenSync={() => setIsSyncOpen(true)}
+        onOpenCollage={() => setIsCollageOpen(true)}
         onOpenExport={() => setIsExportOpen(true)}
         onCycleSample={() => void handleCycleSample()}
       />
@@ -740,6 +743,12 @@ export function App() {
           onResetBuiltInPreset={resetPresetToDefault}
         />
       </div>
+
+      <CollageModal
+        isOpen={isCollageOpen}
+        batchItems={batchItems}
+        onClose={() => setIsCollageOpen(false)}
+      />
 
       <ExportModal
         isOpen={isExportOpen}

@@ -48,6 +48,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<WebGLPhotoRenderer | null>(null);
+  const prevSourceRef = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
 
@@ -178,17 +179,23 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     }
   }, []);
 
-  // Upload texture & reset zoom when source image changes
+  // Upload texture & reset zoom ONLY when the actual source image changes
+  const sourceWidth = imageMeta?.width ?? 0;
+  const sourceHeight = imageMeta?.height ?? 0;
+
   useEffect(() => {
     const renderer = rendererRef.current;
-    if (!renderer || !sourceElement || !imageMeta) return;
+    if (!renderer || !sourceElement || !sourceWidth || !sourceHeight) return;
 
-    resetZoom();
+    if (prevSourceRef.current !== sourceElement) {
+      prevSourceRef.current = sourceElement;
+      resetZoom();
+    }
 
     const maxPreviewDim = 2048;
-    const scale = Math.min(1, maxPreviewDim / Math.max(imageMeta.width, imageMeta.height));
-    const previewW = Math.max(1, Math.round(imageMeta.width * scale));
-    const previewH = Math.max(1, Math.round(imageMeta.height * scale));
+    const scale = Math.min(1, maxPreviewDim / Math.max(sourceWidth, sourceHeight));
+    const previewW = Math.max(1, Math.round(sourceWidth * scale));
+    const previewH = Math.max(1, Math.round(sourceHeight * scale));
 
     if (scale < 1) {
       const temp = document.createElement('canvas');
@@ -200,17 +207,17 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
         ctx.drawImage(sourceElement, 0, 0, previewW, previewH);
         renderer.setImage(temp, previewW, previewH);
       } else {
-        renderer.setImage(sourceElement, imageMeta.width, imageMeta.height);
+        renderer.setImage(sourceElement, sourceWidth, sourceHeight);
       }
     } else {
-      renderer.setImage(sourceElement, imageMeta.width, imageMeta.height);
+      renderer.setImage(sourceElement, sourceWidth, sourceHeight);
     }
 
     renderer.render(adjustments, {
       bypass: showOriginal,
       splitX: splitMode ? splitRatio : 0,
     });
-  }, [sourceElement, imageMeta]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sourceElement, sourceWidth, sourceHeight]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Re-render smoothly on slider / compare changes
   const selectivePreviewIdx = showSelectiveMask

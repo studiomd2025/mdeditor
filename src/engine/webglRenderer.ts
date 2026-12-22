@@ -388,8 +388,22 @@ export async function exportFullResolutionBlob(
   adjustments: EditAdjustments,
   exportOptions: ExportOptions
 ): Promise<Blob> {
-  const outWidth = Math.max(1, Math.round(naturalWidth * exportOptions.scale));
-  const outHeight = Math.max(1, Math.round(naturalHeight * exportOptions.scale));
+  const rawW = Math.max(1, Math.round(naturalWidth * exportOptions.scale));
+  const rawH = Math.max(1, Math.round(naturalHeight * exportOptions.scale));
+  const MAX_DIM = 8192;
+  const clampFactor = Math.min(1, MAX_DIM / Math.max(rawW, rawH));
+  const outWidth = Math.max(1, Math.round(rawW * clampFactor));
+  const outHeight = Math.max(1, Math.round(rawH * clampFactor));
+
+  const isUpscale = exportOptions.scale > 1.01;
+  const effectiveAdjustments: EditAdjustments =
+    isUpscale && exportOptions.resampleMode === 'crisp'
+      ? {
+          ...adjustments,
+          sharpen: Math.min(100, adjustments.sharpen + 18),
+          detail: Math.min(100, adjustments.detail + 10),
+        }
+      : adjustments;
 
   const offscreen = document.createElement('canvas');
   offscreen.width = outWidth;
@@ -398,12 +412,35 @@ export async function exportFullResolutionBlob(
   const renderer = new WebGLPhotoRenderer(offscreen);
   try {
     renderer.setImage(sourceImage, naturalWidth, naturalHeight);
-    renderer.render(adjustments, {
+    renderer.render(effectiveAdjustments, {
       bypass: false,
       splitX: 0,
       targetWidth: outWidth,
       targetHeight: outHeight,
     });
+
+    // If downscaling heavily (< 0.65x), step through a high-quality 2D resample pass to reduce aliasing
+    if (exportOptions.scale < 0.65) {
+      const smooth = document.createElement('canvas');
+      smooth.width = outWidth;
+      smooth.height = outHeight;
+      const ctx = smooth.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(offscreen, 0, 0, outWidth, outHeight);
+        return await new Promise<Blob>((resolve, reject) => {
+          smooth.toBlob(
+            (blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error('Failed to encode exported image.'));
+            },
+            exportOptions.format,
+            exportOptions.format === 'image/jpeg' ? exportOptions.quality : undefined
+          );
+        });
+      }
+    }
 
     return await new Promise<Blob>((resolve, reject) => {
       offscreen.toBlob(

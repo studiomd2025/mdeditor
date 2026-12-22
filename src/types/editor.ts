@@ -118,7 +118,8 @@ export interface SavedSessionState {
 export interface ExportOptions {
   format: 'image/jpeg' | 'image/png';
   quality: number; // 0.1 to 1.0 for JPEG
-  scale: 1 | 0.75 | 0.5;
+  scale: number; // e.g. 0.25..4.0 (downscale < 1, upscale > 1)
+  resampleMode?: 'smooth' | 'crisp';
 }
 
 export interface ImageMetadata {

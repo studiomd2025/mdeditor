@@ -5,6 +5,7 @@ import {
   Columns2,
   Download,
   Eye,
+  Grid2x2,
   History,
   Redo2,
   RotateCcw,
@@ -37,6 +38,7 @@ interface TopBarProps {
   onToggleSplit: () => void;
   onReset: () => void;
   onOpenSync: () => void;
+  onOpenCollage: () => void;
   onOpenExport: () => void;
   onCycleSample: () => void;
 }
@@ -63,6 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleSplit,
   onReset,
   onOpenSync,
+  onOpenCollage,
   onOpenExport,
   onCycleSample,
 }) => {
@@ -206,6 +209,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="btn-label-lg">
             {!isOnline ? 'OFFLINE' : hasQueuedSync ? 'SYNC*' : 'SYNC'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={onOpenCollage}
+          title="Open Photo Grid & Collage Studio"
+        >
+          <Grid2x2 size={14} />
+          <span className="btn-label-lg">GRID</span>
         </button>
 
         <button
