@@ -31,7 +31,8 @@ uniform float u_softness;         // 0.0 .. 1.0
 uniform float u_grain;            // 0.0 .. 1.0
 uniform float u_grainMono;        // 0.0 .. 1.0
 uniform float u_grainSize;        // 0.0 .. 1.0
-uniform float u_highlightRolloff; // 0.0 .. 1.0
+uniform float u_highlightRolloff; // -1.0 (roll-off/less) .. +1.0 (boost/more)
+uniform float u_shadows;          // -1.0 (deeper) .. +1.0 (lifted)
 uniform float u_chromaTame;       // 0.0 .. 1.0
 uniform float u_blackAnchor;      // -0.5 .. +0.5
 uniform float u_chromaticAberration; // 0.0 .. 1.0
@@ -136,19 +137,42 @@ vec3 applyWhiteBalance(vec3 c, float warmth, float tint) {
 }
 
 vec3 applyHighlightRolloff(vec3 c, float amount) {
-  if (amount <= 0.001) return c;
+  if (abs(amount) <= 0.001) return c;
   float luma = getLuma(c);
-  float knee = 0.56;
-  if (luma <= knee) return c;
+  if (amount < 0.0) {
+    // Negative: compress / roll off highlights
+    float roll = -amount;
+    float knee = 0.56;
+    if (luma <= knee) return c;
 
-  float excess = luma - knee;
-  // Soft rational shoulder compression
-  float strength = amount * 2.2;
-  float compressedLuma = knee + excess / (1.0 + excess * strength);
-  float ratio = compressedLuma / max(luma, 0.0001);
-  // Preserve slight color warmth/coolness without gray muddy highlights
-  vec3 rolled = c * mix(1.0, ratio, 0.92);
-  return clamp(rolled, 0.0, 1.0);
+    float excess = luma - knee;
+    float strength = roll * 2.2;
+    float compressedLuma = knee + excess / (1.0 + excess * strength);
+    float ratio = compressedLuma / max(luma, 0.0001);
+    vec3 rolled = c * mix(1.0, ratio, 0.92);
+    return clamp(rolled, 0.0, 1.0);
+  } else {
+    // Positive: gently boost highlights with soft ceiling protection
+    float highMask = smoothstep(0.38, 0.92, luma);
+    float lift = amount * 0.42 * highMask;
+    vec3 boosted = c + lift * (1.0 - c * 0.65);
+    return clamp(boosted, 0.0, 1.0);
+  }
+}
+
+vec3 applyShadows(vec3 c, float amount) {
+  if (abs(amount) <= 0.001) return c;
+  float luma = getLuma(c);
+  float shadowMask = 1.0 - smoothstep(0.05, 0.60, luma);
+  if (amount > 0.0) {
+    // Positive: lift / open up shadows
+    float lift = amount * 0.28 * shadowMask;
+    return clamp(c + lift * (1.0 - c), 0.0, 1.0);
+  } else {
+    // Negative: deepen shadows without hard-crushing midtones
+    float pull = (-amount) * 0.26 * shadowMask;
+    return clamp(c * (1.0 - pull * (0.55 + 0.45 * shadowMask)), 0.0, 1.0);
+  }
 }
 
 vec3 applyBlackAnchor(vec3 c, float anchor) {
@@ -560,8 +584,9 @@ void main() {
   // 5. White balance (Warmth & Tint)
   col = applyWhiteBalance(col, u_warmth, u_tint);
 
-  // 6. Highlight roll-off before contrast punch
+  // 6. Highlights (roll-off / boost) & Shadows (deepen / lift)
   col = applyHighlightRolloff(col, u_highlightRolloff);
+  col = applyShadows(col, u_shadows);
 
   // 7. Balanced filmic contrast
   col = applyContrast(col, u_contrast);

@@ -713,6 +713,26 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onReset={() => onUpdateAdjustment('contrast', 0)}
                 />
                 <SliderControl
+                  label="Highlights"
+                  hint="LESS ↔ MORE"
+                  value={adjustments.highlightRolloff}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('highlightRolloff', v)}
+                  onReset={() => onUpdateAdjustment('highlightRolloff', 0)}
+                />
+                <SliderControl
+                  label="Shadows"
+                  hint="DEEP ↔ LIFT"
+                  value={adjustments.shadows}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  onChange={(v) => onUpdateAdjustment('shadows', v)}
+                  onReset={() => onUpdateAdjustment('shadows', 0)}
+                />
+                <SliderControl
                   label="Saturation"
                   value={adjustments.saturation}
                   min={-100}
@@ -1321,15 +1341,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   max={100}
                   onChange={(v) => onUpdateAdjustment('grainSize', v)}
                   onReset={() => onUpdateAdjustment('grainSize', 20)}
-                />
-                <SliderControl
-                  label="Highlight Roll-off"
-                  hint="SHOULDER"
-                  value={adjustments.highlightRolloff}
-                  min={0}
-                  max={100}
-                  onChange={(v) => onUpdateAdjustment('highlightRolloff', v)}
-                  onReset={() => onUpdateAdjustment('highlightRolloff', 0)}
                 />
                 <SliderControl
                   label="Chroma Taming"

@@ -20,6 +20,7 @@ interface UniformLocations {
   u_grainMono: WebGLUniformLocation | null;
   u_grainSize: WebGLUniformLocation | null;
   u_highlightRolloff: WebGLUniformLocation | null;
+  u_shadows: WebGLUniformLocation | null;
   u_chromaTame: WebGLUniformLocation | null;
   u_blackAnchor: WebGLUniformLocation | null;
   u_chromaticAberration: WebGLUniformLocation | null;
@@ -170,6 +171,7 @@ export class WebGLPhotoRenderer {
       u_grainMono: gl.getUniformLocation(p, 'u_grainMono'),
       u_grainSize: gl.getUniformLocation(p, 'u_grainSize'),
       u_highlightRolloff: gl.getUniformLocation(p, 'u_highlightRolloff'),
+      u_shadows: gl.getUniformLocation(p, 'u_shadows'),
       u_chromaTame: gl.getUniformLocation(p, 'u_chromaTame'),
       u_blackAnchor: gl.getUniformLocation(p, 'u_blackAnchor'),
       u_chromaticAberration: gl.getUniformLocation(p, 'u_chromaticAberration'),
@@ -313,6 +315,7 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_grainMono, adjustments.grainMono ?? 0);
     gl.uniform1f(this.uniforms.u_grainSize, (adjustments.grainSize ?? 20) / 100);
     gl.uniform1f(this.uniforms.u_highlightRolloff, adjustments.highlightRolloff / 100);
+    gl.uniform1f(this.uniforms.u_shadows, (adjustments.shadows ?? 0) / 100);
     gl.uniform1f(this.uniforms.u_chromaTame, adjustments.chromaTame / 100);
     gl.uniform1f(this.uniforms.u_blackAnchor, (adjustments.blackAnchor / 50) * 0.5);
     gl.uniform1f(this.uniforms.u_chromaticAberration, adjustments.chromaticAberration / 100);

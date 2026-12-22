@@ -39,6 +39,10 @@ export interface EditAdjustments {
   exposure: number;
   /** Contrast in UI units: -100 to +100 */
   contrast: number;
+  /** Highlights (-100 = roll-off / less highlights, +100 = boost / more highlights) */
+  highlightRolloff: number;
+  /** Shadows (-100 = deeper shadows, +100 = lifted shadows) */
+  shadows: number;
   /** Saturation in UI units: -100 to +100 */
   saturation: number;
   /** Vibrance (protects skin & vivid tones): -100 to +100 */
@@ -59,8 +63,6 @@ export interface EditAdjustments {
   grainMono: number;
   /** Grain particle size: 0 (fine) to 100 (medium-coarse) */
   grainSize: number;
-  /** Soft highlight roll-off compression: 0 to 100 */
-  highlightRolloff: number;
   /** Tames hyper-saturated synthetic AI chromas: 0 to 100 */
   chromaTame: number;
   /** Solid black anchor (0 = neutral, + = deeper solid blacks, - = slight lift): -50 to +50 */
