@@ -95,10 +95,11 @@ export interface EditAdjustments {
   curves: ToneCurves;
   /** 3-way Shadows / Midtones / Highlights color grading */
   colorGrade: ColorGrading3Way;
-  /** Canva-style Duotone color map */
+  /** Tritone color map (Shadows / Midtones / Highlights) */
   duotoneEnabled: number; // 0 or 1
   duotoneIntensity: number; // 0..100
   duotoneShadowColor: string; // #RRGGBB
+  duotoneMidtoneColor: string; // #RRGGBB
   duotoneHighlightColor: string; // #RRGGBB
   /** Screen Glow luminous lift (matches Grid Studio): 0 to 100 */
   screenGlow: number;

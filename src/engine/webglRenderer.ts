@@ -44,6 +44,7 @@ interface UniformLocations {
   u_highLuma: WebGLUniformLocation | null;
   u_duotoneAmount: WebGLUniformLocation | null;
   u_duotoneShadow: WebGLUniformLocation | null;
+  u_duotoneMidtone: WebGLUniformLocation | null;
   u_duotoneHighlight: WebGLUniformLocation | null;
   u_screenGlow: WebGLUniformLocation | null;
   u_selCount: WebGLUniformLocation | null;
@@ -199,6 +200,7 @@ export class WebGLPhotoRenderer {
       u_highLuma: gl.getUniformLocation(p, 'u_highLuma'),
       u_duotoneAmount: gl.getUniformLocation(p, 'u_duotoneAmount'),
       u_duotoneShadow: gl.getUniformLocation(p, 'u_duotoneShadow'),
+      u_duotoneMidtone: gl.getUniformLocation(p, 'u_duotoneMidtone'),
       u_duotoneHighlight: gl.getUniformLocation(p, 'u_duotoneHighlight'),
       u_screenGlow: gl.getUniformLocation(p, 'u_screenGlow'),
       u_selCount: gl.getUniformLocation(p, 'u_selCount'),
@@ -353,10 +355,12 @@ export class WebGLPhotoRenderer {
 
     const duoEnabled = (adjustments.duotoneEnabled ?? 0) >= 0.5;
     const duoAmount = duoEnabled ? Math.max(0, Math.min(1, (adjustments.duotoneIntensity ?? 100) / 100)) : 0;
-    const dShadow = hexToRgb(adjustments.duotoneShadowColor || '#071426');
-    const dHigh = hexToRgb(adjustments.duotoneHighlightColor || '#66d9ff');
+    const dShadow = hexToRgb(adjustments.duotoneShadowColor || '#0c061f');
+    const dMid = hexToRgb(adjustments.duotoneMidtoneColor || '#5b36d6');
+    const dHigh = hexToRgb(adjustments.duotoneHighlightColor || '#f5f2ff');
     gl.uniform1f(this.uniforms.u_duotoneAmount, duoAmount);
     gl.uniform3f(this.uniforms.u_duotoneShadow, dShadow.r / 255, dShadow.g / 255, dShadow.b / 255);
+    gl.uniform3f(this.uniforms.u_duotoneMidtone, dMid.r / 255, dMid.g / 255, dMid.b / 255);
     gl.uniform3f(this.uniforms.u_duotoneHighlight, dHigh.r / 255, dHigh.g / 255, dHigh.b / 255);
     gl.uniform1f(this.uniforms.u_screenGlow, Math.max(0, Math.min(1, (adjustments.screenGlow ?? 0) / 100)));
 

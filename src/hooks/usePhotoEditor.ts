@@ -267,7 +267,11 @@ export function usePhotoEditor() {
       patch: Partial<
         Pick<
           EditAdjustments,
-          'duotoneEnabled' | 'duotoneIntensity' | 'duotoneShadowColor' | 'duotoneHighlightColor'
+          | 'duotoneEnabled'
+          | 'duotoneIntensity'
+          | 'duotoneShadowColor'
+          | 'duotoneMidtoneColor'
+          | 'duotoneHighlightColor'
         >
       >
     ) => {
@@ -275,7 +279,7 @@ export function usePhotoEditor() {
       setActivePresetId(null);
       setAdjustments((prev) => {
         const next = { ...prev, ...patch };
-        scheduleDebouncedHistory('Duotone', next, null);
+        scheduleDebouncedHistory('Tritone', next, null);
         return next;
       });
     },

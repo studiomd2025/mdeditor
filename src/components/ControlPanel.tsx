@@ -65,7 +65,11 @@ interface ControlPanelProps {
     patch: Partial<
       Pick<
         EditAdjustments,
-        'duotoneEnabled' | 'duotoneIntensity' | 'duotoneShadowColor' | 'duotoneHighlightColor'
+        | 'duotoneEnabled'
+        | 'duotoneIntensity'
+        | 'duotoneShadowColor'
+        | 'duotoneMidtoneColor'
+        | 'duotoneHighlightColor'
       >
     >
   ) => void;
@@ -927,7 +931,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               <span className="section-title-group">
                 <Palette size={13} />
-                <span>Duotone</span>
+                <span>Tritone</span>
               </span>
               {duotoneExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
@@ -945,7 +949,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       })
                     }
                   >
-                    {(adjustments.duotoneEnabled ?? 0) >= 0.5 ? 'DUOTONE ON' : 'DUOTONE OFF'}
+                    {(adjustments.duotoneEnabled ?? 0) >= 0.5 ? 'TRITONE ON' : 'TRITONE OFF'}
                   </button>
                   <button
                     type="button"
@@ -957,14 +961,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                         duotoneHighlightColor: adjustments.duotoneShadowColor,
                       })
                     }
+                    title="Swap Shadows and Highlights"
                   >
                     <ArrowLeftRight size={11} /> Swap
                   </button>
                 </div>
 
                 {([
-                  { label: 'Highlights', key: 'duotoneHighlightColor' as const, val: adjustments.duotoneHighlightColor || '#66d9ff' },
-                  { label: 'Shadows', key: 'duotoneShadowColor' as const, val: adjustments.duotoneShadowColor || '#071426' },
+                  { label: 'Highlights', key: 'duotoneHighlightColor' as const, val: adjustments.duotoneHighlightColor || '#f5f2ff' },
+                  { label: 'Midtones', key: 'duotoneMidtoneColor' as const, val: adjustments.duotoneMidtoneColor || '#5b36d6' },
+                  { label: 'Shadows', key: 'duotoneShadowColor' as const, val: adjustments.duotoneShadowColor || '#0c061f' },
                 ]).map((entry) => {
                   const rgb = hexToRgb(entry.val);
                   return (

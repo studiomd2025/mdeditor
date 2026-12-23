@@ -56,9 +56,10 @@ uniform float u_midLuma;
 uniform vec3 u_highTint;
 uniform float u_highLuma;
 
-// Canva-style Duotone & Screen Glow
+// Tritone color map & Screen Glow
 uniform float u_duotoneAmount;
 uniform vec3 u_duotoneShadow;
+uniform vec3 u_duotoneMidtone;
 uniform vec3 u_duotoneHighlight;
 uniform float u_screenGlow;
 
@@ -617,11 +618,13 @@ void main() {
   // 11. 3-Way Color Grading (Shadows / Midtones / Highlights)
   col = apply3WayColorGrade(col);
 
-  // 11b. Canva-style Duotone color map (matches Grid Studio pixel engine)
+  // 11b. Tritone color map (Shadows -> Midtones -> Highlights, matches Grid Studio)
   if (u_duotoneAmount > 0.001) {
     float dLuma = getLuma(clamp(col, 0.0, 1.0));
-    vec3 duoCol = mix(u_duotoneShadow, u_duotoneHighlight, dLuma);
-    col = mix(col, duoCol, u_duotoneAmount);
+    vec3 triCol = dLuma < 0.5
+      ? mix(u_duotoneShadow, u_duotoneMidtone, dLuma * 2.0)
+      : mix(u_duotoneMidtone, u_duotoneHighlight, (dLuma - 0.5) * 2.0);
+    col = mix(col, triCol, u_duotoneAmount);
   }
 
   // 11c. Screen Glow (luminous highlight/midtone lift matching Grid Studio)

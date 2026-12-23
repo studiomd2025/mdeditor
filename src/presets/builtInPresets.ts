@@ -34,8 +34,9 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   colorGrade: createDefaultColorGrade(),
   duotoneEnabled: 0,
   duotoneIntensity: 100,
-  duotoneShadowColor: '#071426',
-  duotoneHighlightColor: '#66d9ff',
+  duotoneShadowColor: '#0c061f',
+  duotoneMidtoneColor: '#5b36d6',
+  duotoneHighlightColor: '#f5f2ff',
   screenGlow: 0,
   selectivePoints: [],
 };
@@ -301,7 +302,12 @@ export const BUILT_IN_PRESETS: Preset[] = [
 
 export type ScalarAdjustmentKey = Exclude<
   keyof EditAdjustments,
-  'curves' | 'colorGrade' | 'selectivePoints' | 'duotoneShadowColor' | 'duotoneHighlightColor'
+  | 'curves'
+  | 'colorGrade'
+  | 'selectivePoints'
+  | 'duotoneShadowColor'
+  | 'duotoneMidtoneColor'
+  | 'duotoneHighlightColor'
 >;
 
 export const ADJUSTMENT_META: {

@@ -1167,7 +1167,7 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
                 </button>
               </div>
 
-              {/* Duotone */}
+              {/* Tritone */}
               <div
                 style={{
                   display: 'flex',
@@ -1178,7 +1178,7 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>DUOTONE</label>
+                  <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>TRITONE</label>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button
                       type="button"
@@ -1190,6 +1190,7 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
                           highlightColor: activeSlot.effects.shadowColor,
                         })
                       }
+                      title="Swap Shadows and Highlights"
                     >
                       <ArrowLeftRight size={11} /> Swap
                     </button>
@@ -1216,6 +1217,13 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
                   }
                 />
                 <ColorInputField
+                  label="Midtones"
+                  value={activeSlot.effects.midtoneColor}
+                  onChange={(hex) =>
+                    updateSlotEffect(selectedSlotIdx, { midtoneColor: hex, duotoneEnabled: true })
+                  }
+                />
+                <ColorInputField
                   label="Shadows"
                   value={activeSlot.effects.shadowColor}
                   onChange={(hex) =>
@@ -1225,7 +1233,7 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
 
                 <div>
                   <div className="label-row">
-                    <label>Duotone Intensity</label>
+                    <label>Tritone Intensity</label>
                     <span className="mono-val">{activeSlot.effects.duotoneIntensity}%</span>
                   </div>
                   <input

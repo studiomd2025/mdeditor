@@ -1,6 +1,7 @@
 export interface SlotEffects {
   duotoneEnabled: boolean;
   shadowColor: string;
+  midtoneColor: string;
   highlightColor: string;
   duotoneIntensity: number; // 0..100
   brightness: number; // -100..100
@@ -15,8 +16,9 @@ export interface SlotEffects {
 
 export const DEFAULT_SLOT_EFFECTS: SlotEffects = {
   duotoneEnabled: false,
-  shadowColor: '#071426',
-  highlightColor: '#66d9ff',
+  shadowColor: '#0c061f',
+  midtoneColor: '#5b36d6',
+  highlightColor: '#f5f2ff',
   duotoneIntensity: 100,
   brightness: 0,
   contrast: 0,
@@ -131,6 +133,7 @@ export function renderSlotWithEffects(
     const satFactor = 1 + fx.saturation / 100;
 
     const shadowRgb = hexToRgb(fx.shadowColor);
+    const midRgb = hexToRgb(fx.midtoneColor);
     const highRgb = hexToRgb(fx.highlightColor);
     const duoMix = fx.duotoneEnabled ? Math.max(0, Math.min(1, fx.duotoneIntensity / 100)) : 0;
 
@@ -178,12 +181,23 @@ export function renderSlotWithEffects(
           b = b < 0 ? 0 : b > 255 ? 255 : b;
         }
 
-        // 4. Canva-style Duotone mapping (shadowColor -> highlightColor by luminance)
+        // 4. Tritone mapping (Shadows -> Midtones -> Highlights by luminance)
         if (duoMix > 0) {
           const t = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-          const dr = shadowRgb.r + (highRgb.r - shadowRgb.r) * t;
-          const dg = shadowRgb.g + (highRgb.g - shadowRgb.g) * t;
-          const db = shadowRgb.b + (highRgb.b - shadowRgb.b) * t;
+          let dr: number;
+          let dg: number;
+          let db: number;
+          if (t < 0.5) {
+            const k = t * 2;
+            dr = shadowRgb.r + (midRgb.r - shadowRgb.r) * k;
+            dg = shadowRgb.g + (midRgb.g - shadowRgb.g) * k;
+            db = shadowRgb.b + (midRgb.b - shadowRgb.b) * k;
+          } else {
+            const k = (t - 0.5) * 2;
+            dr = midRgb.r + (highRgb.r - midRgb.r) * k;
+            dg = midRgb.g + (highRgb.g - midRgb.g) * k;
+            db = midRgb.b + (highRgb.b - midRgb.b) * k;
+          }
           r = r + (dr - r) * duoMix;
           g = g + (dg - g) * duoMix;
           b = b + (db - b) * duoMix;
