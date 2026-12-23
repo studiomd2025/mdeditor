@@ -100,6 +100,8 @@ export interface EditAdjustments {
   duotoneIntensity: number; // 0..100
   duotoneShadowColor: string; // #RRGGBB
   duotoneHighlightColor: string; // #RRGGBB
+  /** Screen Glow luminous lift (matches Grid Studio): 0 to 100 */
+  screenGlow: number;
   /** Snapseed-style local selective control points */
   selectivePoints: SelectivePoint[];
 }

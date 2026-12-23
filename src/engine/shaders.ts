@@ -56,10 +56,11 @@ uniform float u_midLuma;
 uniform vec3 u_highTint;
 uniform float u_highLuma;
 
-// Canva-style Duotone
+// Canva-style Duotone & Screen Glow
 uniform float u_duotoneAmount;
 uniform vec3 u_duotoneShadow;
 uniform vec3 u_duotoneHighlight;
+uniform float u_screenGlow;
 
 // Selective Edit (up to 8 Snapseed-style Control Points)
 uniform int u_selCount;
@@ -616,11 +617,17 @@ void main() {
   // 11. 3-Way Color Grading (Shadows / Midtones / Highlights)
   col = apply3WayColorGrade(col);
 
-  // 11b. Canva-style Duotone color map
+  // 11b. Canva-style Duotone color map (matches Grid Studio pixel engine)
   if (u_duotoneAmount > 0.001) {
     float dLuma = getLuma(clamp(col, 0.0, 1.0));
     vec3 duoCol = mix(u_duotoneShadow, u_duotoneHighlight, dLuma);
     col = mix(col, duoCol, u_duotoneAmount);
+  }
+
+  // 11c. Screen Glow (luminous highlight/midtone lift matching Grid Studio)
+  if (u_screenGlow > 0.001) {
+    vec3 clamped = clamp(col, 0.0, 1.0);
+    col = clamp(1.0 - (1.0 - clamped) * (1.0 - clamped * u_screenGlow), 0.0, 1.0);
   }
 
   // 12. Parametric Tone Curves (Master RGB + R/G/B channels)

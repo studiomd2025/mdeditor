@@ -1037,6 +1037,66 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onChange={(v) => onUpdateDuotone({ duotoneIntensity: v, duotoneEnabled: 1 })}
                   onReset={() => onUpdateDuotone({ duotoneIntensity: 100 })}
                 />
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                  <span style={{ fontSize: '10px', opacity: 0.78, fontWeight: 700, letterSpacing: '0.06em' }}>
+                    EFFECTS
+                  </span>
+                  <SliderControl
+                    label="Screen Glow"
+                    hint="LUMINOUS LIFT"
+                    value={adjustments.screenGlow ?? 0}
+                    min={0}
+                    max={100}
+                    onChange={(v) => onUpdateAdjustment('screenGlow', v)}
+                    onReset={() => onUpdateAdjustment('screenGlow', 0)}
+                  />
+                  <SliderControl
+                    label="Halation / Bloom"
+                    hint="SOFT GLOW"
+                    value={adjustments.halation}
+                    min={0}
+                    max={100}
+                    onChange={(v) => onUpdateAdjustment('halation', v)}
+                    onReset={() => onUpdateAdjustment('halation', 0)}
+                  />
+                  <SliderControl
+                    label="Grain"
+                    hint={adjustments.grainMono >= 0.5 ? 'MONO LUMINA' : 'COLOR FILM'}
+                    value={adjustments.grain}
+                    min={0}
+                    max={100}
+                    onChange={(v) => onUpdateAdjustment('grain', v)}
+                    onReset={() => onUpdateAdjustment('grain', 0)}
+                  />
+                  <SliderControl
+                    label="Grain Size"
+                    hint="FINE ↔ MEDIUM"
+                    value={adjustments.grainSize}
+                    min={0}
+                    max={100}
+                    onChange={(v) => onUpdateAdjustment('grainSize', v)}
+                    onReset={() => onUpdateAdjustment('grainSize', 20)}
+                  />
+                  <div className="segmented-row">
+                    <button
+                      type="button"
+                      className={`seg-btn ${adjustments.grainMono >= 0.5 ? 'is-active' : ''}`}
+                      style={{ borderRadius: 0, fontSize: '10px' }}
+                      onClick={() => onUpdateAdjustment('grainMono', 1)}
+                    >
+                      Mono Grain
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${adjustments.grainMono < 0.5 ? 'is-active' : ''}`}
+                      style={{ borderRadius: 0, fontSize: '10px' }}
+                      onClick={() => onUpdateAdjustment('grainMono', 0)}
+                    >
+                      Color Grain
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>

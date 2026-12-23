@@ -45,6 +45,7 @@ interface UniformLocations {
   u_duotoneAmount: WebGLUniformLocation | null;
   u_duotoneShadow: WebGLUniformLocation | null;
   u_duotoneHighlight: WebGLUniformLocation | null;
+  u_screenGlow: WebGLUniformLocation | null;
   u_selCount: WebGLUniformLocation | null;
   u_selPreviewIdx: WebGLUniformLocation | null;
   u_selGeom: WebGLUniformLocation | null;
@@ -199,6 +200,7 @@ export class WebGLPhotoRenderer {
       u_duotoneAmount: gl.getUniformLocation(p, 'u_duotoneAmount'),
       u_duotoneShadow: gl.getUniformLocation(p, 'u_duotoneShadow'),
       u_duotoneHighlight: gl.getUniformLocation(p, 'u_duotoneHighlight'),
+      u_screenGlow: gl.getUniformLocation(p, 'u_screenGlow'),
       u_selCount: gl.getUniformLocation(p, 'u_selCount'),
       u_selPreviewIdx: gl.getUniformLocation(p, 'u_selPreviewIdx'),
       u_selGeom: gl.getUniformLocation(p, 'u_selGeom'),
@@ -356,6 +358,7 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_duotoneAmount, duoAmount);
     gl.uniform3f(this.uniforms.u_duotoneShadow, dShadow.r / 255, dShadow.g / 255, dShadow.b / 255);
     gl.uniform3f(this.uniforms.u_duotoneHighlight, dHigh.r / 255, dHigh.g / 255, dHigh.b / 255);
+    gl.uniform1f(this.uniforms.u_screenGlow, Math.max(0, Math.min(1, (adjustments.screenGlow ?? 0) / 100)));
 
     // Upload up to 8 Selective Control Points
     const pts = (adjustments.selectivePoints ?? []).slice(0, 8);

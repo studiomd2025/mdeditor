@@ -36,6 +36,7 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   duotoneIntensity: 100,
   duotoneShadowColor: '#071426',
   duotoneHighlightColor: '#66d9ff',
+  screenGlow: 0,
   selectivePoints: [],
 };
 
@@ -334,6 +335,7 @@ export const ADJUSTMENT_META: {
   { key: 'grain', label: 'Grain' },
   { key: 'grainMono', label: 'Grain Monochrome (0=Color, 1=Mono)' },
   { key: 'grainSize', label: 'Grain Size' },
+  { key: 'screenGlow', label: 'Screen Glow' },
   { key: 'chromaTame', label: 'Chroma Taming' },
   { key: 'blackAnchor', label: 'Black Anchor', bipolar: true },
 ];
