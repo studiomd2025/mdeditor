@@ -95,6 +95,11 @@ export interface EditAdjustments {
   curves: ToneCurves;
   /** 3-way Shadows / Midtones / Highlights color grading */
   colorGrade: ColorGrading3Way;
+  /** Canva-style Duotone color map */
+  duotoneEnabled: number; // 0 or 1
+  duotoneIntensity: number; // 0..100
+  duotoneShadowColor: string; // #RRGGBB
+  duotoneHighlightColor: string; // #RRGGBB
   /** Snapseed-style local selective control points */
   selectivePoints: SelectivePoint[];
 }

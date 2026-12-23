@@ -226,6 +226,16 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
   const [exportFormat, setExportFormat] = useState<'image/png' | 'image/jpeg'>('image/jpeg');
   const [activeTab, setActiveTab] = useState<'layout' | 'slot'>('layout');
   const [viewZoom, setViewZoom] = useState<'fit' | '100'>('fit');
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem('mdeditor.sidebarWidth.v1'));
+      if (Number.isFinite(raw) && raw >= 260 && raw <= 580) return raw;
+    } catch {
+      // ignore
+    }
+    return 340;
+  });
+  const [isDraggingSlot, setIsDraggingSlot] = useState(false);
 
   const [extraPhotos, setExtraPhotos] = useState<BatchPhotoItem[]>([]);
   const allPhotos = useMemo(() => [...batchItems, ...extraPhotos], [batchItems, extraPhotos]);
@@ -240,6 +250,16 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragSidebarRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const slotDragRef = useRef<{
+    slotIdx: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    cellW: number;
+    cellH: number;
+  } | null>(null);
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 800, h: 600 });
 
   const maxSlots = cols * rows;
@@ -463,6 +483,28 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
     });
   };
 
+  const handleSidebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragSidebarRef.current = { startX: e.clientX, startWidth: sidebarWidth };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSidebarPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragSidebarRef.current) return;
+    const dx = dragSidebarRef.current.startX - e.clientX;
+    const maxW = Math.min(580, Math.round(window.innerWidth * 0.56));
+    setSidebarWidth(Math.min(maxW, Math.max(260, Math.round(dragSidebarRef.current.startWidth + dx))));
+  };
+
+  const handleSidebarPointerUp = () => {
+    if (!dragSidebarRef.current) return;
+    dragSidebarRef.current = null;
+    try {
+      localStorage.setItem('mdeditor.sidebarWidth.v1', String(sidebarWidth));
+    } catch {
+      // ignore
+    }
+  };
+
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -473,7 +515,53 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
     if (cellIdx >= 0) {
       setSelectedSlotIdx(cellIdx);
       setActiveTab('slot');
+      const slot = slots[cellIdx] ?? createEmptySlot();
+      const cell = cells[cellIdx];
+      slotDragRef.current = {
+        slotIdx: cellIdx,
+        startX: e.clientX,
+        startY: e.clientY,
+        startPanX: slot.panX,
+        startPanY: slot.panY,
+        cellW: Math.max(60, cell.w * rect.width),
+        cellH: Math.max(60, cell.h * rect.height),
+      };
+      setIsDraggingSlot(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
     }
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = slotDragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    const sensitivityX = 160 / drag.cellW;
+    const sensitivityY = 160 / drag.cellH;
+    const nextPanX = Math.max(-50, Math.min(50, Math.round(drag.startPanX - dx * sensitivityX)));
+    const nextPanY = Math.max(-50, Math.min(50, Math.round(drag.startPanY - dy * sensitivityY)));
+    updateSlot(drag.slotIdx, { panX: nextPanX, panY: nextPanY });
+  };
+
+  const handleCanvasPointerUp = () => {
+    slotDragRef.current = null;
+    setIsDraggingSlot(false);
+  };
+
+  const handleCanvasWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    const cellIdx = cells.findIndex(
+      (c) => nx >= c.x && nx <= c.x + c.w && ny >= c.y && ny <= c.y + c.h
+    );
+    if (cellIdx < 0) return;
+    setSelectedSlotIdx(cellIdx);
+    const slot = slots[cellIdx] ?? createEmptySlot();
+    const delta = e.deltaY < 0 ? 0.12 : -0.12;
+    const nextZoom = Math.max(1, Math.min(3, Math.round((slot.zoom + delta) * 100) / 100));
+    updateSlot(cellIdx, { zoom: nextZoom });
   };
 
   const handleExport = () => {
@@ -599,12 +687,17 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
           <canvas
             ref={canvasRef}
             onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerUp}
+            onWheel={handleCanvasWheel}
             style={{
               width: `${previewCssSize.width}px`,
               height: `${previewCssSize.height}px`,
               flexShrink: 0,
               borderRadius: 0,
-              cursor: 'pointer',
+              cursor: isDraggingSlot ? 'grabbing' : 'grab',
+              touchAction: 'none',
               boxShadow: '0 12px 40px rgba(0,0,0,0.65)',
               border: '1px solid rgba(255,255,255,0.1)',
             }}
@@ -660,20 +753,38 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
           </div>
         </div>
 
+        {/* Resizable sidebar divider */}
+        <div
+          onPointerDown={handleSidebarPointerDown}
+          onPointerMove={handleSidebarPointerMove}
+          onPointerUp={handleSidebarPointerUp}
+          onPointerCancel={handleSidebarPointerUp}
+          title="Drag to resize sidebar"
+          style={{
+            width: 6,
+            flex: '0 0 6px',
+            cursor: 'col-resize',
+            background: '#0f131a',
+            borderLeft: '1px solid rgba(255,255,255,0.08)',
+            touchAction: 'none',
+          }}
+        />
+
         {/* Right: Sharp Broadcast Sidebar */}
         <aside
           style={{
-            width: '340px',
+            width: `${sidebarWidth}px`,
             maxWidth: '100%',
-            flex: '0 0 340px',
+            flex: `0 0 ${sidebarWidth}px`,
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
             padding: '14px',
             background: '#0f131a',
-            borderLeft: '1px solid rgba(255,255,255,0.08)',
             overflowY: 'auto',
+            overflowX: 'hidden',
             height: '100%',
+            boxSizing: 'border-box',
           }}
         >
           <div className="segmented-row" style={{ borderRadius: 0 }}>

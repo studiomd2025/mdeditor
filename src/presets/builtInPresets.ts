@@ -32,6 +32,10 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   yellowGoldWarmth: 0,
   curves: createDefaultCurves(),
   colorGrade: createDefaultColorGrade(),
+  duotoneEnabled: 0,
+  duotoneIntensity: 100,
+  duotoneShadowColor: '#071426',
+  duotoneHighlightColor: '#66d9ff',
   selectivePoints: [],
 };
 
@@ -296,7 +300,7 @@ export const BUILT_IN_PRESETS: Preset[] = [
 
 export type ScalarAdjustmentKey = Exclude<
   keyof EditAdjustments,
-  'curves' | 'colorGrade' | 'selectivePoints'
+  'curves' | 'colorGrade' | 'selectivePoints' | 'duotoneShadowColor' | 'duotoneHighlightColor'
 >;
 
 export const ADJUSTMENT_META: {

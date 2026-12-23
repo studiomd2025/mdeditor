@@ -33,6 +33,16 @@ export const ScalePage: React.FC<ScalePageProps> = ({
   const [quality, setQuality] = useState(92);
   const [viewZoom, setViewZoom] = useState<'fit' | '100'>('fit');
   const [isExporting, setIsExporting] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem('mdeditor.sidebarWidth.v1'));
+      if (Number.isFinite(raw) && raw >= 260 && raw <= 580) return raw;
+    } catch {
+      // ignore
+    }
+    return 360;
+  });
+  const dragSidebarRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -153,6 +163,28 @@ export const ScalePage: React.FC<ScalePageProps> = ({
     setTargetH(h);
     if (lockAspect) {
       setTargetW(Math.max(16, Math.min(8192, Math.round(h * (srcW / Math.max(1, srcH))))));
+    }
+  };
+
+  const handleSidebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragSidebarRef.current = { startX: e.clientX, startWidth: sidebarWidth };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSidebarPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragSidebarRef.current) return;
+    const dx = dragSidebarRef.current.startX - e.clientX;
+    const maxW = Math.min(580, Math.round(window.innerWidth * 0.56));
+    setSidebarWidth(Math.min(maxW, Math.max(260, Math.round(dragSidebarRef.current.startWidth + dx))));
+  };
+
+  const handleSidebarPointerUp = () => {
+    if (!dragSidebarRef.current) return;
+    dragSidebarRef.current = null;
+    try {
+      localStorage.setItem('mdeditor.sidebarWidth.v1', String(sidebarWidth));
+    } catch {
+      // ignore
     }
   };
 
@@ -315,18 +347,36 @@ export const ScalePage: React.FC<ScalePageProps> = ({
           </div>
         </div>
 
+        {/* Resizable sidebar divider */}
+        <div
+          onPointerDown={handleSidebarPointerDown}
+          onPointerMove={handleSidebarPointerMove}
+          onPointerUp={handleSidebarPointerUp}
+          onPointerCancel={handleSidebarPointerUp}
+          title="Drag to resize sidebar"
+          style={{
+            width: 6,
+            flex: '0 0 6px',
+            cursor: 'col-resize',
+            background: '#0f131a',
+            borderLeft: '1px solid rgba(255,255,255,0.08)',
+            touchAction: 'none',
+          }}
+        />
+
         {/* Right sidebar */}
         <aside
           style={{
-            width: '340px',
-            flex: '0 0 340px',
+            width: `${sidebarWidth}px`,
+            flex: `0 0 ${sidebarWidth}px`,
             display: 'flex',
             flexDirection: 'column',
             gap: '16px',
             padding: '16px',
             background: '#0f131a',
-            borderLeft: '1px solid rgba(255,255,255,0.08)',
             overflowY: 'auto',
+            overflowX: 'hidden',
+            boxSizing: 'border-box',
           }}
         >
           {/* Mode */}
@@ -404,13 +454,21 @@ export const ScalePage: React.FC<ScalePageProps> = ({
                 {actionLabel}
               </span>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
               {RESOLUTION_PRESETS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   className={`seg-btn ${selectedPreset === p.id ? 'is-active' : ''}`}
-                  style={{ borderRadius: 0, padding: '7px 4px', fontSize: '11px' }}
+                  style={{
+                    borderRadius: 0,
+                    padding: '7px 2px',
+                    fontSize: '10px',
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
                   onClick={() => handleSelectPreset(p.id, p.longEdge)}
                 >
                   {p.label}

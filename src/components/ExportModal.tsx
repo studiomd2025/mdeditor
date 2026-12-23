@@ -208,13 +208,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '4px' }}>
               {RESOLUTION_PRESETS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   className={`seg-btn ${selectedPreset === p.id ? 'is-active' : ''}`}
-                  style={{ borderRadius: 0, padding: '6px 4px', fontSize: '11px' }}
+                  style={{
+                    borderRadius: 0,
+                    padding: '6px 2px',
+                    fontSize: '10px',
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
                   onClick={() => handleSelectPreset(p.id, p.longEdge)}
                 >
                   {p.label}

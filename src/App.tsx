@@ -122,6 +122,7 @@ export function App() {
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
+    updateDuotone,
     addSelectivePoint,
     updateSelectivePoint,
     removeSelectivePoint,
@@ -753,6 +754,7 @@ export function App() {
           onUpdateAdjustment={updateAdjustment}
           onUpdateCurveChannel={updateCurveChannel}
           onUpdateColorGradeWheel={updateColorGradeWheel}
+          onUpdateDuotone={updateDuotone}
           onApplyPreset={applyPreset}
           onSavePresetClick={() => setIsSyncOpen(true)}
           onShowRecipeInfo={(preset) => setRecipeInfoPreset(preset)}

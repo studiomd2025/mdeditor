@@ -262,6 +262,26 @@ export function usePhotoEditor() {
     [scheduleDebouncedHistory]
   );
 
+  const updateDuotone = useCallback(
+    (
+      patch: Partial<
+        Pick<
+          EditAdjustments,
+          'duotoneEnabled' | 'duotoneIntensity' | 'duotoneShadowColor' | 'duotoneHighlightColor'
+        >
+      >
+    ) => {
+      hasPendingLocalEditRef.current = true;
+      setActivePresetId(null);
+      setAdjustments((prev) => {
+        const next = { ...prev, ...patch };
+        scheduleDebouncedHistory('Duotone', next, null);
+        return next;
+      });
+    },
+    [scheduleDebouncedHistory]
+  );
+
   const addSelectivePoint = useCallback(
     (x: number, y: number, mode: 'auto' | 'manual' = 'auto'): string | null => {
       if ((adjustments.selectivePoints?.length ?? 0) >= 8) return null;
@@ -541,6 +561,7 @@ export function usePhotoEditor() {
     updateAdjustment,
     updateCurveChannel,
     updateColorGradeWheel,
+    updateDuotone,
     addSelectivePoint,
     updateSelectivePoint,
     removeSelectivePoint,

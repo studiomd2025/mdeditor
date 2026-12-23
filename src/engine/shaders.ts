@@ -56,6 +56,11 @@ uniform float u_midLuma;
 uniform vec3 u_highTint;
 uniform float u_highLuma;
 
+// Canva-style Duotone
+uniform float u_duotoneAmount;
+uniform vec3 u_duotoneShadow;
+uniform vec3 u_duotoneHighlight;
+
 // Selective Edit (up to 8 Snapseed-style Control Points)
 uniform int u_selCount;
 uniform int u_selPreviewIdx; // -1 = off, >= 0 = highlight mask of point index
@@ -610,6 +615,13 @@ void main() {
 
   // 11. 3-Way Color Grading (Shadows / Midtones / Highlights)
   col = apply3WayColorGrade(col);
+
+  // 11b. Canva-style Duotone color map
+  if (u_duotoneAmount > 0.001) {
+    float dLuma = getLuma(clamp(col, 0.0, 1.0));
+    vec3 duoCol = mix(u_duotoneShadow, u_duotoneHighlight, dLuma);
+    col = mix(col, duoCol, u_duotoneAmount);
+  }
 
   // 12. Parametric Tone Curves (Master RGB + R/G/B channels)
   col = applyToneCurves(col);

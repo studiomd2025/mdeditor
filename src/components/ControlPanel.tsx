@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Activity,
   Aperture,
+  ArrowLeftRight,
   BookmarkPlus,
   ChevronDown,
   ChevronLeft,
@@ -25,6 +26,7 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react';
+import { hexToRgb, rgbToHex } from '../engine/slotEffects';
 import { useLookPreviews } from '../hooks/useLookPreviews';
 import { ScalarAdjustmentKey } from '../presets/builtInPresets';
 import {
@@ -59,6 +61,14 @@ interface ControlPanelProps {
   onUpdateAdjustment: (key: ScalarAdjustmentKey, value: number) => void;
   onUpdateCurveChannel: (channel: keyof ToneCurves, points: CurvePoint[]) => void;
   onUpdateColorGradeWheel: (band: keyof ColorGrading3Way, wheel: GradeWheel) => void;
+  onUpdateDuotone: (
+    patch: Partial<
+      Pick<
+        EditAdjustments,
+        'duotoneEnabled' | 'duotoneIntensity' | 'duotoneShadowColor' | 'duotoneHighlightColor'
+      >
+    >
+  ) => void;
   onApplyPreset: (preset: Preset) => void;
   onSavePresetClick: () => void;
   onShowRecipeInfo: (preset: Preset) => void;
@@ -112,6 +122,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onUpdateAdjustment,
   onUpdateCurveChannel,
   onUpdateColorGradeWheel,
+  onUpdateDuotone,
   onApplyPreset,
   onSavePresetClick,
   onShowRecipeInfo,
@@ -128,6 +139,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [biasExpanded, setBiasExpanded] = useState(true);
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
+  const [duotoneExpanded, setDuotoneExpanded] = useState(false);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
   const [selectiveExpanded, setSelectiveExpanded] = useState(true);
   const [detailExpanded, setDetailExpanded] = useState(true);
@@ -898,6 +910,132 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <ColorGradingWheels
                   colorGrade={adjustments.colorGrade}
                   onChangeWheel={onUpdateColorGradeWheel}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* DUOTONE (CANVA-STYLE COLOR MAP) */}
+        <section className={`panel-section ${mobileTab === 'grade' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setDuotoneExpanded((v) => !v)}
+              aria-expanded={duotoneExpanded}
+            >
+              <span className="section-title-group">
+                <Palette size={13} />
+                <span>Duotone</span>
+              </span>
+              {duotoneExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {duotoneExpanded && (
+              <div className="collapsible-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost ${(adjustments.duotoneEnabled ?? 0) >= 0.5 ? 'is-active' : ''}`}
+                    style={{ fontSize: '10px', padding: '4px 10px', borderRadius: 0 }}
+                    onClick={() =>
+                      onUpdateDuotone({
+                        duotoneEnabled: (adjustments.duotoneEnabled ?? 0) >= 0.5 ? 0 : 1,
+                      })
+                    }
+                  >
+                    {(adjustments.duotoneEnabled ?? 0) >= 0.5 ? 'DUOTONE ON' : 'DUOTONE OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ fontSize: '10px', padding: '4px 8px', borderRadius: 0 }}
+                    onClick={() =>
+                      onUpdateDuotone({
+                        duotoneShadowColor: adjustments.duotoneHighlightColor,
+                        duotoneHighlightColor: adjustments.duotoneShadowColor,
+                      })
+                    }
+                  >
+                    <ArrowLeftRight size={11} /> Swap
+                  </button>
+                </div>
+
+                {([
+                  { label: 'Highlights', key: 'duotoneHighlightColor' as const, val: adjustments.duotoneHighlightColor || '#66d9ff' },
+                  { label: 'Shadows', key: 'duotoneShadowColor' as const, val: adjustments.duotoneShadowColor || '#071426' },
+                ]).map((entry) => {
+                  const rgb = hexToRgb(entry.val);
+                  return (
+                    <div
+                      key={entry.key}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5,
+                        padding: 8,
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input
+                          type="color"
+                          value={entry.val}
+                          onChange={(e) =>
+                            onUpdateDuotone({ [entry.key]: e.target.value, duotoneEnabled: 1 })
+                          }
+                          style={{ width: 28, height: 24, padding: 0, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', cursor: 'pointer' }}
+                        />
+                        <span style={{ fontSize: '10px', opacity: 0.78, flex: 1 }}>{entry.label}</span>
+                        <input
+                          type="text"
+                          className="text-input"
+                          value={entry.val.toUpperCase()}
+                          maxLength={7}
+                          onChange={(e) => {
+                            const cleaned = e.target.value.trim().replace(/^#/, '');
+                            if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+                              onUpdateDuotone({ [entry.key]: `#${cleaned.toLowerCase()}`, duotoneEnabled: 1 });
+                            }
+                          }}
+                          style={{ width: 72, padding: '3px 6px', fontSize: '11px', borderRadius: 0 }}
+                        />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
+                        {(['r', 'g', 'b'] as const).map((ch) => (
+                          <label key={ch} style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
+                            {ch.toUpperCase()}
+                            <input
+                              type="number"
+                              min={0}
+                              max={255}
+                              className="text-input"
+                              style={{ width: '100%', padding: '3px 4px', fontSize: '10px', borderRadius: 0, textAlign: 'center' }}
+                              value={rgb[ch]}
+                              onChange={(e) => {
+                                const n = Number(e.target.value);
+                                if (!Number.isFinite(n)) return;
+                                const next = { ...rgb, [ch]: Math.max(0, Math.min(255, Math.round(n))) };
+                                onUpdateDuotone({ [entry.key]: rgbToHex(next.r, next.g, next.b), duotoneEnabled: 1 });
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <SliderControl
+                  label="Intensity"
+                  hint="BLEND"
+                  value={adjustments.duotoneIntensity ?? 100}
+                  min={0}
+                  max={100}
+                  onChange={(v) => onUpdateDuotone({ duotoneIntensity: v, duotoneEnabled: 1 })}
+                  onReset={() => onUpdateDuotone({ duotoneIntensity: 100 })}
                 />
               </div>
             )}

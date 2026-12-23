@@ -1,6 +1,7 @@
 import { EditAdjustments, ExportOptions, Preset } from '../types/editor';
 import { buildCurveLutRgba } from './curveLut';
 import { FRAGMENT_SHADER_SOURCE, VERTEX_SHADER_SOURCE } from './shaders';
+import { hexToRgb } from './slotEffects';
 
 interface UniformLocations {
   u_image: WebGLUniformLocation | null;
@@ -41,6 +42,9 @@ interface UniformLocations {
   u_midLuma: WebGLUniformLocation | null;
   u_highTint: WebGLUniformLocation | null;
   u_highLuma: WebGLUniformLocation | null;
+  u_duotoneAmount: WebGLUniformLocation | null;
+  u_duotoneShadow: WebGLUniformLocation | null;
+  u_duotoneHighlight: WebGLUniformLocation | null;
   u_selCount: WebGLUniformLocation | null;
   u_selPreviewIdx: WebGLUniformLocation | null;
   u_selGeom: WebGLUniformLocation | null;
@@ -192,6 +196,9 @@ export class WebGLPhotoRenderer {
       u_midLuma: gl.getUniformLocation(p, 'u_midLuma'),
       u_highTint: gl.getUniformLocation(p, 'u_highTint'),
       u_highLuma: gl.getUniformLocation(p, 'u_highLuma'),
+      u_duotoneAmount: gl.getUniformLocation(p, 'u_duotoneAmount'),
+      u_duotoneShadow: gl.getUniformLocation(p, 'u_duotoneShadow'),
+      u_duotoneHighlight: gl.getUniformLocation(p, 'u_duotoneHighlight'),
       u_selCount: gl.getUniformLocation(p, 'u_selCount'),
       u_selPreviewIdx: gl.getUniformLocation(p, 'u_selPreviewIdx'),
       u_selGeom: gl.getUniformLocation(p, 'u_selGeom'),
@@ -341,6 +348,14 @@ export class WebGLPhotoRenderer {
     gl.uniform1f(this.uniforms.u_midLuma, adjustments.colorGrade.midtones.luma / 50);
     gl.uniform3f(this.uniforms.u_highTint, hTint[0], hTint[1], hTint[2]);
     gl.uniform1f(this.uniforms.u_highLuma, adjustments.colorGrade.highlights.luma / 50);
+
+    const duoEnabled = (adjustments.duotoneEnabled ?? 0) >= 0.5;
+    const duoAmount = duoEnabled ? Math.max(0, Math.min(1, (adjustments.duotoneIntensity ?? 100) / 100)) : 0;
+    const dShadow = hexToRgb(adjustments.duotoneShadowColor || '#071426');
+    const dHigh = hexToRgb(adjustments.duotoneHighlightColor || '#66d9ff');
+    gl.uniform1f(this.uniforms.u_duotoneAmount, duoAmount);
+    gl.uniform3f(this.uniforms.u_duotoneShadow, dShadow.r / 255, dShadow.g / 255, dShadow.b / 255);
+    gl.uniform3f(this.uniforms.u_duotoneHighlight, dHigh.r / 255, dHigh.g / 255, dHigh.b / 255);
 
     // Upload up to 8 Selective Control Points
     const pts = (adjustments.selectivePoints ?? []).slice(0, 8);
