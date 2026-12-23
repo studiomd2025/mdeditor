@@ -1,17 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
+  CopyCheck,
   Download,
   Grid2x2,
   ImagePlus,
   Layers,
   Minus,
   Plus,
+  RotateCcw,
   Shuffle,
   Smile,
   Trash2,
   Type,
 } from 'lucide-react';
+import {
+  cloneSlotEffects,
+  DEFAULT_SLOT_EFFECTS,
+  hasActiveSlotEffects,
+  hexToRgb,
+  renderSlotWithEffects,
+  rgbToHex,
+  SlotEffects,
+} from '../engine/slotEffects';
 import { BatchPhotoItem } from '../types/editor';
 
 interface CollagePageProps {
@@ -20,17 +32,6 @@ interface CollagePageProps {
 }
 
 type AspectId = '1:1' | '4:5' | '4:3' | '16:9' | '9:16';
-
-type SlotEffectId =
-  | 'normal'
-  | 'mono'
-  | 'mono-hi'
-  | 'cool-90s'
-  | 'warm-film'
-  | 'sepia'
-  | 'fade'
-  | 'vivid'
-  | 'duotone';
 
 interface CellRect {
   x: number;
@@ -41,7 +42,7 @@ interface CellRect {
 
 interface SlotState {
   photoId: string | null;
-  effect: SlotEffectId;
+  effects: SlotEffects;
   zoom: number;
   panX: number; // -50..50
   panY: number; // -50..50
@@ -79,19 +80,82 @@ const ASPECTS: { id: AspectId; label: string; ratio: number }[] = [
   { id: '9:16', label: '9:16', ratio: 9 / 16 },
 ];
 
-const EFFECTS: { id: SlotEffectId; label: string; css: string }[] = [
-  { id: 'normal', label: 'Normal', css: 'none' },
-  { id: 'mono', label: 'B&W', css: 'grayscale(100%) contrast(1.06)' },
-  { id: 'mono-hi', label: 'Hi-Con B&W', css: 'grayscale(100%) contrast(1.38) brightness(0.98)' },
-  { id: 'cool-90s', label: '90s Cool', css: 'saturate(0.92) contrast(1.12) hue-rotate(-8deg) brightness(1.02)' },
-  { id: 'warm-film', label: 'Warm Film', css: 'sepia(0.22) saturate(1.15) contrast(1.06)' },
-  { id: 'sepia', label: 'Sepia', css: 'sepia(0.85) contrast(1.05)' },
-  { id: 'fade', label: 'Fade Matte', css: 'contrast(0.84) brightness(1.08) saturate(0.82)' },
-  { id: 'vivid', label: 'Vivid', css: 'saturate(1.42) contrast(1.1)' },
-  { id: 'duotone', label: 'Cyan Tint', css: 'grayscale(100%) sepia(0.35) hue-rotate(155deg) saturate(1.8)' },
-];
-
 const BG_SWATCHES = ['#0a0c10', '#ffffff', '#1a1f28', '#f4f1ea', '#0e2424'];
+
+const ColorInputField: React.FC<{
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+}> = ({ label, value, onChange }) => {
+  const [hexDraft, setHexDraft] = useState(value.toUpperCase());
+  const rgb = hexToRgb(value);
+
+  useEffect(() => {
+    setHexDraft(value.toUpperCase());
+  }, [value]);
+
+  const handleHexChange = (raw: string) => {
+    setHexDraft(raw.toUpperCase());
+    const cleaned = raw.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+      onChange(`#${cleaned.toLowerCase()}`);
+    }
+  };
+
+  const handleRgbChange = (channel: 'r' | 'g' | 'b', raw: string) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const clamped = Math.max(0, Math.min(255, Math.round(n)));
+    const next = { ...rgb, [channel]: clamped };
+    onChange(rgbToHex(next.r, next.g, next.b));
+  };
+
+  const numInputStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '3px 4px',
+    fontSize: '10px',
+    borderRadius: 0,
+    textAlign: 'center',
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <input
+          type="color"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ width: 28, height: 24, padding: 0, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', cursor: 'pointer', flexShrink: 0 }}
+          aria-label={`${label} color picker`}
+        />
+        <span style={{ fontSize: '10px', opacity: 0.78, flex: 1 }}>{label}</span>
+        <input
+          type="text"
+          className="text-input"
+          value={hexDraft}
+          onChange={(e) => handleHexChange(e.target.value)}
+          maxLength={7}
+          style={{ width: 72, padding: '3px 6px', fontSize: '11px', borderRadius: 0, fontFamily: '"IBM Plex Mono", monospace' }}
+          aria-label={`${label} hex`}
+        />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
+          R
+          <input type="number" min={0} max={255} className="text-input" style={numInputStyle} value={rgb.r} onChange={(e) => handleRgbChange('r', e.target.value)} />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
+          G
+          <input type="number" min={0} max={255} className="text-input" style={numInputStyle} value={rgb.g} onChange={(e) => handleRgbChange('g', e.target.value)} />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
+          B
+          <input type="number" min={0} max={255} className="text-input" style={numInputStyle} value={rgb.b} onChange={(e) => handleRgbChange('b', e.target.value)} />
+        </label>
+      </div>
+    </div>
+  );
+};
 
 const STICKER_PRESETS: { label: string; isBadge: boolean }[] = [
   { label: 'REC ●', isBadge: true },
@@ -157,7 +221,7 @@ function buildGridCells(
 }
 
 function createEmptySlot(photoId: string | null = null): SlotState {
-  return { photoId, effect: 'normal', zoom: 1, panX: 0, panY: 0 };
+  return { photoId, effects: cloneSlotEffects(DEFAULT_SLOT_EFFECTS), zoom: 1, panX: 0, panY: 0 };
 }
 
 export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) => {
@@ -250,9 +314,6 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
 
         const photo = allPhotos.find((p) => p.id === slot.photoId) ?? null;
         if (photo) {
-          const eff = EFFECTS.find((e) => e.id === slot.effect) ?? EFFECTS[0];
-          ctx.filter = eff.css;
-
           const srcRatio = photo.width / Math.max(1, photo.height);
           const dstRatio = cw / Math.max(1, ch);
           let drawW = cw;
@@ -266,13 +327,27 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
           }
           const maxShiftX = (drawW - cw) / 2;
           const maxShiftY = (drawH - ch) / 2;
-          const dx = cx + (cw - drawW) / 2 - (slot.panX / 50) * Math.max(0, maxShiftX);
-          const dy = cy + (ch - drawH) / 2 - (slot.panY / 50) * Math.max(0, maxShiftY);
+          const relDx = (cw - drawW) / 2 - (slot.panX / 50) * Math.max(0, maxShiftX);
+          const relDy = (ch - drawH) / 2 - (slot.panY / 50) * Math.max(0, maxShiftY);
 
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(photo.element, dx, dy, drawW, drawH);
-          ctx.filter = 'none';
+          if (hasActiveSlotEffects(slot.effects)) {
+            const processed = renderSlotWithEffects(
+              photo.element,
+              relDx,
+              relDy,
+              drawW,
+              drawH,
+              cw,
+              ch,
+              slot.effects,
+              idx + 17
+            );
+            ctx.drawImage(processed, cx, cy, cw, ch);
+          } else {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(photo.element, cx + relDx, cy + relDy, drawW, drawH);
+          }
         } else {
           ctx.fillStyle = '#151922';
           ctx.fillRect(cx, cy, cw, ch);
@@ -365,6 +440,21 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
 
   const updateSlot = (idx: number, patch: Partial<SlotState>) => {
     setSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
+  };
+
+  const updateSlotEffect = (idx: number, patch: Partial<SlotEffects>) => {
+    setSlots((prev) =>
+      prev.map((s, i) =>
+        i === idx ? { ...s, effects: { ...s.effects, ...patch } } : s
+      )
+    );
+  };
+
+  const applyEffectsGlobally = () => {
+    const sourceFx = slots[selectedSlotIdx]?.effects ?? DEFAULT_SLOT_EFFECTS;
+    setSlots((prev) =>
+      prev.map((s) => ({ ...s, effects: cloneSlotEffects(sourceFx) }))
+    );
   };
 
   const handleAutoFill = () => {
@@ -989,47 +1079,200 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                 </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: '10px', opacity: 0.7, display: 'block', marginBottom: 4 }}>
-                  SLOT EFFECT / FILTER
-                </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '5px' }}>
-                  {EFFECTS.map((eff) => (
+              {/* Global apply & reset actions */}
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ flex: 1, fontSize: '10px', padding: '6px 8px', borderRadius: 0 }}
+                  onClick={applyEffectsGlobally}
+                  title="Copy this slot's Duotone, Tone & Effects to every slot"
+                >
+                  <CopyCheck size={12} /> Apply to All Slots
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ fontSize: '10px', padding: '6px 8px', borderRadius: 0 }}
+                  onClick={() => updateSlot(selectedSlotIdx, { effects: cloneSlotEffects(DEFAULT_SLOT_EFFECTS) })}
+                  title="Reset effects for this slot"
+                >
+                  <RotateCcw size={12} /> Reset
+                </button>
+              </div>
+
+              {/* Duotone (Canva-style custom shadow/highlight color map) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>DUOTONE</label>
+                  <div style={{ display: 'flex', gap: 4 }}>
                     <button
-                      key={eff.id}
                       type="button"
-                      className={`seg-btn ${activeSlot.effect === eff.id ? 'is-active' : ''}`}
-                      style={{ fontSize: '10px', padding: '6px 4px', borderRadius: 0 }}
-                      onClick={() => updateSlot(selectedSlotIdx, { effect: eff.id })}
+                      className="btn btn-ghost"
+                      style={{ fontSize: '10px', padding: '3px 6px', borderRadius: 0 }}
+                      onClick={() =>
+                        updateSlotEffect(selectedSlotIdx, {
+                          shadowColor: activeSlot.effects.highlightColor,
+                          highlightColor: activeSlot.effects.shadowColor,
+                        })
+                      }
+                      title="Swap shadow and highlight colors"
                     >
-                      {eff.label}
+                      <ArrowLeftRight size={11} /> Swap
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      className={`btn btn-ghost ${activeSlot.effects.duotoneEnabled ? 'is-active' : ''}`}
+                      style={{ fontSize: '10px', padding: '3px 8px', borderRadius: 0 }}
+                      onClick={() =>
+                        updateSlotEffect(selectedSlotIdx, {
+                          duotoneEnabled: !activeSlot.effects.duotoneEnabled,
+                        })
+                      }
+                    >
+                      {activeSlot.effects.duotoneEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+
+                <ColorInputField
+                  label="Highlights"
+                  value={activeSlot.effects.highlightColor}
+                  onChange={(hex) =>
+                    updateSlotEffect(selectedSlotIdx, { highlightColor: hex, duotoneEnabled: true })
+                  }
+                />
+                <ColorInputField
+                  label="Shadows"
+                  value={activeSlot.effects.shadowColor}
+                  onChange={(hex) =>
+                    updateSlotEffect(selectedSlotIdx, { shadowColor: hex, duotoneEnabled: true })
+                  }
+                />
+
+                <div>
+                  <div className="label-row">
+                    <label>Duotone Intensity</label>
+                    <span className="mono-val">{activeSlot.effects.duotoneIntensity}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activeSlot.effects.duotoneIntensity}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, {
+                        duotoneIntensity: Number(e.target.value),
+                        duotoneEnabled: true,
+                      })
+                    }
+                    className="native-range"
+                  />
                 </div>
               </div>
 
-              <div>
-                <div className="label-row">
-                  <label>Slot Zoom</label>
-                  <span className="mono-val">{activeSlot.zoom.toFixed(2)}×</span>
+              {/* Manual Tone Controls */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>TONE</label>
+                <div>
+                  <div className="label-row">
+                    <label>Brightness</label>
+                    <span className="mono-val">{activeSlot.effects.brightness}</span>
+                  </div>
+                  <input type="range" min={-100} max={100} value={activeSlot.effects.brightness} onChange={(e) => updateSlotEffect(selectedSlotIdx, { brightness: Number(e.target.value) })} className="native-range" />
                 </div>
-                <input type="range" min={1} max={3} step={0.05} value={activeSlot.zoom} onChange={(e) => updateSlot(selectedSlotIdx, { zoom: Number(e.target.value) })} className="native-range" />
+                <div>
+                  <div className="label-row">
+                    <label>Contrast</label>
+                    <span className="mono-val">{activeSlot.effects.contrast}</span>
+                  </div>
+                  <input type="range" min={-100} max={100} value={activeSlot.effects.contrast} onChange={(e) => updateSlotEffect(selectedSlotIdx, { contrast: Number(e.target.value) })} className="native-range" />
+                </div>
+                <div>
+                  <div className="label-row">
+                    <label>Saturation</label>
+                    <span className="mono-val">{activeSlot.effects.saturation}</span>
+                  </div>
+                  <input type="range" min={-100} max={100} value={activeSlot.effects.saturation} onChange={(e) => updateSlotEffect(selectedSlotIdx, { saturation: Number(e.target.value) })} className="native-range" />
+                </div>
               </div>
 
-              <div>
-                <div className="label-row">
-                  <label>Pan Horizontal</label>
-                  <span className="mono-val">{activeSlot.panX}</span>
+              {/* Stylized Effects: Screen, Halation, Grain */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>EFFECTS</label>
+                <div>
+                  <div className="label-row">
+                    <label>Screen Glow</label>
+                    <span className="mono-val">{activeSlot.effects.screen}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} value={activeSlot.effects.screen} onChange={(e) => updateSlotEffect(selectedSlotIdx, { screen: Number(e.target.value) })} className="native-range" />
                 </div>
-                <input type="range" min={-50} max={50} value={activeSlot.panX} onChange={(e) => updateSlot(selectedSlotIdx, { panX: Number(e.target.value) })} className="native-range" />
+                <div>
+                  <div className="label-row">
+                    <label>Halation / Bloom</label>
+                    <span className="mono-val">{activeSlot.effects.halation}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} value={activeSlot.effects.halation} onChange={(e) => updateSlotEffect(selectedSlotIdx, { halation: Number(e.target.value) })} className="native-range" />
+                </div>
+                <div>
+                  <div className="label-row">
+                    <label>Grain</label>
+                    <span className="mono-val">{activeSlot.effects.grain}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} value={activeSlot.effects.grain} onChange={(e) => updateSlotEffect(selectedSlotIdx, { grain: Number(e.target.value) })} className="native-range" />
+                </div>
+                <div>
+                  <div className="label-row">
+                    <label>Grain Size</label>
+                    <span className="mono-val">{activeSlot.effects.grainSize}px</span>
+                  </div>
+                  <input type="range" min={1} max={6} step={1} value={activeSlot.effects.grainSize} onChange={(e) => updateSlotEffect(selectedSlotIdx, { grainSize: Number(e.target.value) })} className="native-range" />
+                </div>
+                <div className="segmented-row">
+                  <button
+                    type="button"
+                    className={`seg-btn ${activeSlot.effects.grainMono ? 'is-active' : ''}`}
+                    style={{ borderRadius: 0, fontSize: '10px' }}
+                    onClick={() => updateSlotEffect(selectedSlotIdx, { grainMono: true })}
+                  >
+                    Mono Grain
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${!activeSlot.effects.grainMono ? 'is-active' : ''}`}
+                    style={{ borderRadius: 0, fontSize: '10px' }}
+                    onClick={() => updateSlotEffect(selectedSlotIdx, { grainMono: false })}
+                  >
+                    Color Grain
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <div className="label-row">
-                  <label>Pan Vertical</label>
-                  <span className="mono-val">{activeSlot.panY}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>FRAMING</label>
+                <div>
+                  <div className="label-row">
+                    <label>Slot Zoom</label>
+                    <span className="mono-val">{activeSlot.zoom.toFixed(2)}×</span>
+                  </div>
+                  <input type="range" min={1} max={3} step={0.05} value={activeSlot.zoom} onChange={(e) => updateSlot(selectedSlotIdx, { zoom: Number(e.target.value) })} className="native-range" />
                 </div>
-                <input type="range" min={-50} max={50} value={activeSlot.panY} onChange={(e) => updateSlot(selectedSlotIdx, { panY: Number(e.target.value) })} className="native-range" />
+
+                <div>
+                  <div className="label-row">
+                    <label>Pan Horizontal</label>
+                    <span className="mono-val">{activeSlot.panX}</span>
+                  </div>
+                  <input type="range" min={-50} max={50} value={activeSlot.panX} onChange={(e) => updateSlot(selectedSlotIdx, { panX: Number(e.target.value) })} className="native-range" />
+                </div>
+
+                <div>
+                  <div className="label-row">
+                    <label>Pan Vertical</label>
+                    <span className="mono-val">{activeSlot.panY}</span>
+                  </div>
+                  <input type="range" min={-50} max={50} value={activeSlot.panY} onChange={(e) => updateSlot(selectedSlotIdx, { panY: Number(e.target.value) })} className="native-range" />
+                </div>
               </div>
             </div>
           )}
