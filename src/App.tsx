@@ -8,6 +8,7 @@ import { FilmstripBar } from './components/FilmstripBar';
 import { HistoryModal } from './components/HistoryModal';
 import { InstallPwaModal } from './components/InstallPwaModal';
 import { RecipeInfoModal } from './components/RecipeInfoModal';
+import { ScalePage } from './components/ScalePage';
 import { SyncModal } from './components/SyncModal';
 import { TopBar } from './components/TopBar';
 import { ViewportCanvas } from './components/ViewportCanvas';
@@ -25,7 +26,7 @@ import {
   saveQueuedSyncMeta,
 } from './sync/offlineStore';
 import { getSyncPhotoPublicUrl, HandoffPhotoRecord } from './sync/supabaseSync';
-import { BatchPhotoItem, ExportOptions, ImageMetadata, Preset } from './types/editor';
+import { AppMode, BatchPhotoItem, ExportOptions, ImageMetadata, Preset } from './types/editor';
 
 function createThumbnailDataUrl(
   source: HTMLImageElement | HTMLCanvasElement,
@@ -161,7 +162,7 @@ export function App() {
   const [splitMode, setSplitMode] = useState(false);
 
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [isCollageOpen, setIsCollageOpen] = useState(false);
+  const [appMode, setAppMode] = useState<AppMode>('edit');
   const [isSyncOpen, setIsSyncOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [recipeInfoPreset, setRecipeInfoPreset] = useState<Preset | null>(null);
@@ -628,11 +629,21 @@ export function App() {
 
   const showOriginal = toggleOriginal || holdOriginal;
 
-  if (isCollageOpen) {
+  if (appMode === 'grid') {
     return (
       <CollagePage
         batchItems={batchItems}
-        onBack={() => setIsCollageOpen(false)}
+        onChangeMode={setAppMode}
+      />
+    );
+  }
+
+  if (appMode === 'scale') {
+    return (
+      <ScalePage
+        activeItem={activeItem}
+        adjustments={adjustments}
+        onChangeMode={setAppMode}
       />
     );
   }
@@ -661,7 +672,7 @@ export function App() {
         onToggleSplit={() => setSplitMode((v) => !v)}
         onReset={resetAll}
         onOpenSync={() => setIsSyncOpen(true)}
-        onOpenCollage={() => setIsCollageOpen(true)}
+        onChangeMode={setAppMode}
         onOpenExport={() => setIsExportOpen(true)}
         onCycleSample={() => void handleCycleSample()}
       />

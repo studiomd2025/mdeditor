@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowLeftRight,
   CopyCheck,
   Download,
@@ -11,9 +10,6 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
-  Smile,
-  Trash2,
-  Type,
 } from 'lucide-react';
 import {
   cloneSlotEffects,
@@ -24,11 +20,12 @@ import {
   rgbToHex,
   SlotEffects,
 } from '../engine/slotEffects';
-import { BatchPhotoItem } from '../types/editor';
+import { AppMode, BatchPhotoItem } from '../types/editor';
+import { ModeSwitcher } from './ModeSwitcher';
 
 interface CollagePageProps {
   batchItems: BatchPhotoItem[];
-  onBack: () => void;
+  onChangeMode: (mode: AppMode) => void;
 }
 
 type AspectId = '1:1' | '4:5' | '4:3' | '16:9' | '9:16';
@@ -47,30 +44,6 @@ interface SlotState {
   panX: number; // -50..50
   panY: number; // -50..50
 }
-
-interface TextOverlay {
-  id: string;
-  kind: 'text';
-  text: string;
-  x: number; // 0..1
-  y: number; // 0..1
-  size: number; // px relative to 1080 base
-  color: string;
-  font: 'space' | 'plex' | 'sans' | 'serif';
-  pill: boolean;
-}
-
-interface StickerOverlay {
-  id: string;
-  kind: 'sticker';
-  label: string;
-  x: number; // 0..1
-  y: number; // 0..1
-  size: number; // px relative to 1080 base
-  isBadge: boolean;
-}
-
-type OverlayItem = TextOverlay | StickerOverlay;
 
 const ASPECTS: { id: AspectId; label: string; ratio: number }[] = [
   { id: '1:1', label: '1:1', ratio: 1 },
@@ -119,13 +92,30 @@ const ColorInputField: React.FC<{
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 5,
+        padding: '8px',
+        background: 'rgba(255,255,255,0.03)',
+        border: '1px solid rgba(255,255,255,0.08)',
+      }}
+    >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <input
           type="color"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          style={{ width: 28, height: 24, padding: 0, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', cursor: 'pointer', flexShrink: 0 }}
+          style={{
+            width: 28,
+            height: 24,
+            padding: 0,
+            border: '1px solid rgba(255,255,255,0.25)',
+            background: 'transparent',
+            cursor: 'pointer',
+            flexShrink: 0,
+          }}
           aria-label={`${label} color picker`}
         />
         <span style={{ fontSize: '10px', opacity: 0.78, flex: 1 }}>{label}</span>
@@ -135,59 +125,57 @@ const ColorInputField: React.FC<{
           value={hexDraft}
           onChange={(e) => handleHexChange(e.target.value)}
           maxLength={7}
-          style={{ width: 72, padding: '3px 6px', fontSize: '11px', borderRadius: 0, fontFamily: '"IBM Plex Mono", monospace' }}
+          style={{
+            width: 72,
+            padding: '3px 6px',
+            fontSize: '11px',
+            borderRadius: 0,
+            fontFamily: '"IBM Plex Mono", monospace',
+          }}
           aria-label={`${label} hex`}
         />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
           R
-          <input type="number" min={0} max={255} className="text-input" style={numInputStyle} value={rgb.r} onChange={(e) => handleRgbChange('r', e.target.value)} />
+          <input
+            type="number"
+            min={0}
+            max={255}
+            className="text-input"
+            style={numInputStyle}
+            value={rgb.r}
+            onChange={(e) => handleRgbChange('r', e.target.value)}
+          />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
           G
-          <input type="number" min={0} max={255} className="text-input" style={numInputStyle} value={rgb.g} onChange={(e) => handleRgbChange('g', e.target.value)} />
+          <input
+            type="number"
+            min={0}
+            max={255}
+            className="text-input"
+            style={numInputStyle}
+            value={rgb.g}
+            onChange={(e) => handleRgbChange('g', e.target.value)}
+          />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '9px', opacity: 0.65 }}>
           B
-          <input type="number" min={0} max={255} className="text-input" style={numInputStyle} value={rgb.b} onChange={(e) => handleRgbChange('b', e.target.value)} />
+          <input
+            type="number"
+            min={0}
+            max={255}
+            className="text-input"
+            style={numInputStyle}
+            value={rgb.b}
+            onChange={(e) => handleRgbChange('b', e.target.value)}
+          />
         </label>
       </div>
     </div>
   );
 };
-
-const STICKER_PRESETS: { label: string; isBadge: boolean }[] = [
-  { label: 'REC ●', isBadge: true },
-  { label: '1994', isBadge: true },
-  { label: '2003', isBadge: true },
-  { label: 'HD', isBadge: true },
-  { label: 'RAW', isBadge: true },
-  { label: '★', isBadge: false },
-  { label: '✦', isBadge: false },
-  { label: '♡', isBadge: false },
-  { label: '⚡', isBadge: false },
-  { label: '🎞️', isBadge: false },
-  { label: '📸', isBadge: false },
-  { label: '✨', isBadge: false },
-  { label: '🔥', isBadge: false },
-  { label: '💿', isBadge: false },
-  { label: '🦋', isBadge: false },
-  { label: '🌙', isBadge: false },
-];
-
-function getFontFamily(font: TextOverlay['font']): string {
-  switch (font) {
-    case 'space':
-      return '"Space Mono", monospace';
-    case 'plex':
-      return '"IBM Plex Mono", monospace';
-    case 'serif':
-      return 'Georgia, serif';
-    default:
-      return 'system-ui, -apple-system, sans-serif';
-  }
-}
 
 function buildGridCells(
   cols: number,
@@ -224,7 +212,7 @@ function createEmptySlot(photoId: string | null = null): SlotState {
   return { photoId, effects: cloneSlotEffects(DEFAULT_SLOT_EFFECTS), zoom: 1, panX: 0, panY: 0 };
 }
 
-export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) => {
+export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMode }) => {
   const [cols, setCols] = useState(2);
   const [rows, setRows] = useState(2);
   const [slotCount, setSlotCount] = useState(4);
@@ -234,9 +222,10 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
   const [bgColor, setBgColor] = useState('#0a0c10');
   const [gap, setGap] = useState(12);
   const [padding, setPadding] = useState(16);
-  const [exportWidth, setExportWidth] = useState<1080 | 1600 | 2400>(1600);
+  const [exportWidth, setExportWidth] = useState<1024 | 1536 | 2048 | 3840>(2048);
   const [exportFormat, setExportFormat] = useState<'image/png' | 'image/jpeg'>('image/jpeg');
-  const [activeTab, setActiveTab] = useState<'layout' | 'slot' | 'text' | 'stickers'>('layout');
+  const [activeTab, setActiveTab] = useState<'layout' | 'slot'>('layout');
+  const [viewZoom, setViewZoom] = useState<'fit' | '100'>('fit');
 
   const [extraPhotos, setExtraPhotos] = useState<BatchPhotoItem[]>([]);
   const allPhotos = useMemo(() => [...batchItems, ...extraPhotos], [batchItems, extraPhotos]);
@@ -248,17 +237,13 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
   );
   const [selectedSlotIdx, setSelectedSlotIdx] = useState(0);
 
-  const [overlays, setOverlays] = useState<OverlayItem[]>([]);
-  const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
-  const [newText, setNewText] = useState('MD // 2003');
-  const [draggingOverlayId, setDraggingOverlayId] = useState<string | null>(null);
-
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 800, h: 600 });
 
   const maxSlots = cols * rows;
 
-  // Keep slotCount valid when cols/rows change
   useEffect(() => {
     setSlotCount((prev) => Math.max(1, Math.min(maxSlots, prev)));
   }, [maxSlots]);
@@ -269,6 +254,22 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
     }
   }, [selectedSlotIdx, slotCount]);
 
+  // Observe stage size so FIT always shows the entire grid inside the window
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      setStageSize({
+        w: Math.max(100, el.clientWidth - 40),
+        h: Math.max(100, el.clientHeight - 52),
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const cells = useMemo(
     () => buildGridCells(cols, rows, slotCount, stretchLastRow),
     [cols, rows, slotCount, stretchLastRow]
@@ -278,6 +279,20 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
     () => ASPECTS.find((a) => a.id === aspectId) ?? ASPECTS[0],
     [aspectId]
   );
+
+  // Compute exact displayed canvas CSS dimensions
+  const previewCssSize = useMemo(() => {
+    if (viewZoom === '100') {
+      const w = 960;
+      return { width: w, height: Math.round(w / aspect.ratio) };
+    }
+    const fitW = stageSize.w;
+    const fitH = stageSize.h;
+    if (fitW / fitH > aspect.ratio) {
+      return { width: Math.round(fitH * aspect.ratio), height: Math.round(fitH) };
+    }
+    return { width: Math.round(fitW), height: Math.round(fitW / aspect.ratio) };
+  }, [aspect.ratio, stageSize.h, stageSize.w, viewZoom]);
 
   const renderCollageToCanvas = useCallback(
     (targetCanvas: HTMLCanvasElement, widthPx: number) => {
@@ -369,65 +384,9 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
         }
       });
 
-      // Text & Sticker overlays (sharp 0px corners on pills/badges)
-      overlays.forEach((ov) => {
-        const ox = ov.x * widthPx;
-        const oy = ov.y * heightPx;
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        if (ov.kind === 'text') {
-          const fontSize = Math.max(10, Math.round(ov.size * scale));
-          ctx.font = `700 ${fontSize}px ${getFontFamily(ov.font)}`;
-          if (ov.pill) {
-            const metrics = ctx.measureText(ov.text);
-            const pw = metrics.width + fontSize * 0.85;
-            const ph = fontSize * 1.42;
-            ctx.fillStyle = 'rgba(10, 12, 16, 0.82)';
-            ctx.fillRect(ox - pw / 2, oy - ph / 2, pw, ph);
-          } else {
-            ctx.shadowColor = 'rgba(0,0,0,0.65)';
-            ctx.shadowBlur = 8 * scale;
-            ctx.shadowOffsetY = 2 * scale;
-          }
-          ctx.fillStyle = ov.color;
-          ctx.fillText(ov.text, ox, oy);
-        } else {
-          const fontSize = Math.max(12, Math.round(ov.size * scale));
-          if (ov.isBadge) {
-            ctx.font = `700 ${Math.round(fontSize * 0.56)}px "Space Mono", monospace`;
-            const metrics = ctx.measureText(ov.label);
-            const pw = metrics.width + fontSize * 0.65;
-            const ph = fontSize * 0.96;
-            ctx.fillStyle = ov.label.includes('REC')
-              ? 'rgba(200, 34, 42, 0.92)'
-              : 'rgba(15, 19, 26, 0.88)';
-            ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-            ctx.lineWidth = Math.max(1, 2 * scale);
-            ctx.fillRect(ox - pw / 2, oy - ph / 2, pw, ph);
-            ctx.strokeRect(ox - pw / 2, oy - ph / 2, pw, ph);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(ov.label, ox, oy);
-          } else {
-            ctx.font = `${fontSize}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-            ctx.fillText(ov.label, ox, oy);
-          }
-        }
-
-        if (targetCanvas === canvasRef.current && ov.id === selectedOverlayId) {
-          ctx.strokeStyle = '#49d3b0';
-          ctx.lineWidth = 2 * scale;
-          ctx.setLineDash([4 * scale, 4 * scale]);
-          ctx.strokeRect(ox - 28 * scale, oy - 22 * scale, 56 * scale, 44 * scale);
-        }
-
-        ctx.restore();
-      });
-
       ctx.restore();
     },
-    [allPhotos, aspect.ratio, bgColor, cells, gap, overlays, padding, selectedOverlayId, selectedSlotIdx, slots]
+    [allPhotos, aspect.ratio, bgColor, cells, gap, padding, selectedSlotIdx, slots]
   );
 
   useEffect(() => {
@@ -436,7 +395,6 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
   }, [renderCollageToCanvas]);
 
   const activeSlot = slots[selectedSlotIdx] ?? createEmptySlot();
-  const activeOverlay = overlays.find((o) => o.id === selectedOverlayId) ?? null;
 
   const updateSlot = (idx: number, patch: Partial<SlotState>) => {
     setSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
@@ -444,17 +402,13 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
 
   const updateSlotEffect = (idx: number, patch: Partial<SlotEffects>) => {
     setSlots((prev) =>
-      prev.map((s, i) =>
-        i === idx ? { ...s, effects: { ...s.effects, ...patch } } : s
-      )
+      prev.map((s, i) => (i === idx ? { ...s, effects: { ...s.effects, ...patch } } : s))
     );
   };
 
   const applyEffectsGlobally = () => {
     const sourceFx = slots[selectedSlotIdx]?.effects ?? DEFAULT_SLOT_EFFECTS;
-    setSlots((prev) =>
-      prev.map((s) => ({ ...s, effects: cloneSlotEffects(sourceFx) }))
-    );
+    setSlots((prev) => prev.map((s) => ({ ...s, effects: cloneSlotEffects(sourceFx) })));
   };
 
   const handleAutoFill = () => {
@@ -509,66 +463,10 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
     });
   };
 
-  const addTextOverlay = () => {
-    const text = newText.trim() || 'MD EDITOR';
-    const item: TextOverlay = {
-      id: `txt-${crypto.randomUUID()}`,
-      kind: 'text',
-      text,
-      x: 0.5,
-      y: 0.88,
-      size: 46,
-      color: '#ffffff',
-      font: 'space',
-      pill: true,
-    };
-    setOverlays((prev) => [...prev, item]);
-    setSelectedOverlayId(item.id);
-  };
-
-  const addStickerOverlay = (label: string, isBadge: boolean) => {
-    const item: StickerOverlay = {
-      id: `stk-${crypto.randomUUID()}`,
-      kind: 'sticker',
-      label,
-      x: 0.5,
-      y: 0.5,
-      size: isBadge ? 54 : 68,
-      isBadge,
-    };
-    setOverlays((prev) => [...prev, item]);
-    setSelectedOverlayId(item.id);
-  };
-
-  const updateOverlay = (id: string, patch: Partial<OverlayItem>) => {
-    setOverlays((prev) => prev.map((o) => (o.id === id ? ({ ...o, ...patch } as OverlayItem) : o)));
-  };
-
-  const deleteOverlay = (id: string) => {
-    setOverlays((prev) => prev.filter((o) => o.id !== id));
-    if (selectedOverlayId === id) setSelectedOverlayId(null);
-  };
-
-  const getNormalizedCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      nx: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
-      ny: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
-    };
-  };
-
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const { nx, ny } = getNormalizedCoords(e);
-    for (let i = overlays.length - 1; i >= 0; i--) {
-      const ov = overlays[i];
-      if (Math.hypot(nx - ov.x, ny - ov.y) < 0.08) {
-        setSelectedOverlayId(ov.id);
-        setDraggingOverlayId(ov.id);
-        e.currentTarget.setPointerCapture(e.pointerId);
-        return;
-      }
-    }
-    setSelectedOverlayId(null);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
     const cellIdx = cells.findIndex(
       (c) => nx >= c.x && nx <= c.x + c.w && ny >= c.y && ny <= c.y + c.h
     );
@@ -576,16 +474,6 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
       setSelectedSlotIdx(cellIdx);
       setActiveTab('slot');
     }
-  };
-
-  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!draggingOverlayId) return;
-    const { nx, ny } = getNormalizedCoords(e);
-    updateOverlay(draggingOverlayId, { x: nx, y: ny });
-  };
-
-  const handleCanvasPointerUp = () => {
-    setDraggingOverlayId(null);
   };
 
   const handleExport = () => {
@@ -634,20 +522,13 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
       {/* Full-page Top Header */}
       <header className="topbar">
         <div className="topbar-left">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ borderRadius: 0 }}
-            onClick={onBack}
-            title="Back to Photo Editor"
-          >
-            <ArrowLeft size={14} />
-            <span>EDITOR</span>
-          </button>
-          <div className="brand" style={{ marginLeft: 8 }}>
-            <Grid2x2 size={15} color="#49d3b0" />
-            <span className="brand-name">PHOTO GRID</span>
-            <span className="brand-tag hide-lg">
+          <div className="brand">
+            <img src="/icons/favicon.png" alt="MD Editor" className="brand-icon" />
+            <span className="brand-name">MD EDITOR</span>
+            <ModeSwitcher mode="grid" onChangeMode={onChangeMode} />
+          </div>
+          <div className="image-pill hide-xl">
+            <span className="image-pill-name">
               {cols}×{rows} // {slotCount} SLOTS
             </span>
           </div>
@@ -656,13 +537,14 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
         <div className="topbar-actions">
           <select
             value={exportWidth}
-            onChange={(e) => setExportWidth(Number(e.target.value) as 1080 | 1600 | 2400)}
+            onChange={(e) => setExportWidth(Number(e.target.value) as 1024 | 1536 | 2048 | 3840)}
             className="text-input"
             style={{ padding: '5px 8px', fontSize: '11px', borderRadius: 0 }}
           >
-            <option value={1080}>1080px</option>
-            <option value={1600}>1600px</option>
-            <option value={2400}>2400px</option>
+            <option value={1024}>1K</option>
+            <option value={1536}>1.5K</option>
+            <option value={2048}>2K</option>
+            <option value={3840}>4K</option>
           </select>
           <select
             value={exportFormat}
@@ -691,47 +573,91 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
           display: 'flex',
           flex: 1,
           minHeight: 0,
-          flexWrap: 'wrap',
           overflow: 'hidden',
         }}
       >
-        {/* Left: Full-height Canvas Stage */}
+        {/* Left: Fit-to-window Canvas Stage */}
         <div
+          ref={stageRef}
           style={{
-            flex: '1 1 420px',
+            position: 'relative',
+            flex: 1,
             minWidth: 0,
-            minHeight: '42vh',
+            minHeight: 0,
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
+            alignItems: viewZoom === 'fit' ? 'center' : 'flex-start',
+            justifyContent: viewZoom === 'fit' ? 'center' : 'flex-start',
             padding: '20px',
             backgroundColor: '#07090d',
             backgroundImage:
               'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
             backgroundSize: '24px 24px',
-            overflow: 'hidden',
+            overflow: viewZoom === 'fit' ? 'hidden' : 'auto',
           }}
         >
           <canvas
             ref={canvasRef}
             onPointerDown={handleCanvasPointerDown}
-            onPointerMove={handleCanvasPointerMove}
-            onPointerUp={handleCanvasPointerUp}
-            onPointerCancel={handleCanvasPointerUp}
             style={{
-              maxWidth: '100%',
-              maxHeight: 'calc(100% - 28px)',
+              width: `${previewCssSize.width}px`,
+              height: `${previewCssSize.height}px`,
+              flexShrink: 0,
               borderRadius: 0,
-              cursor: draggingOverlayId ? 'grabbing' : 'pointer',
-              touchAction: 'none',
+              cursor: 'pointer',
               boxShadow: '0 12px 40px rgba(0,0,0,0.65)',
               border: '1px solid rgba(255,255,255,0.1)',
             }}
           />
-          <p style={{ fontSize: '10px', opacity: 0.55, marginTop: '10px', textAlign: 'center' }}>
-            Click any cell to edit effects/framing · Drag text or stickers to reposition
-          </p>
+
+          {/* Floating Fit / 100% toggle */}
+          <div
+            style={{
+              position: 'absolute',
+              right: 16,
+              bottom: 14,
+              display: 'inline-flex',
+              border: '1px solid rgba(255,255,255,0.14)',
+              background: 'rgba(10,13,18,0.9)',
+              padding: 2,
+              gap: 2,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setViewZoom('fit')}
+              style={{
+                padding: '4px 10px',
+                fontSize: '10px',
+                fontFamily: '"Space Mono", monospace',
+                border: 'none',
+                borderRadius: 0,
+                cursor: 'pointer',
+                background: viewZoom === 'fit' ? '#49d3b0' : 'transparent',
+                color: viewZoom === 'fit' ? '#071012' : '#cfd6e0',
+                fontWeight: 700,
+              }}
+            >
+              FIT
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewZoom('100')}
+              style={{
+                padding: '4px 10px',
+                fontSize: '10px',
+                fontFamily: '"Space Mono", monospace',
+                border: 'none',
+                borderRadius: 0,
+                cursor: 'pointer',
+                background: viewZoom === '100' ? '#49d3b0' : 'transparent',
+                color: viewZoom === '100' ? '#071012' : '#cfd6e0',
+                fontWeight: 700,
+              }}
+            >
+              100%
+            </button>
+          </div>
         </div>
 
         {/* Right: Sharp Broadcast Sidebar */}
@@ -739,7 +665,7 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
           style={{
             width: '340px',
             maxWidth: '100%',
-            flex: '0 0 auto',
+            flex: '0 0 340px',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
@@ -767,27 +693,10 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
             >
               <Layers size={12} /> Slot {selectedSlotIdx + 1}
             </button>
-            <button
-              type="button"
-              className={`seg-btn ${activeTab === 'text' ? 'is-active' : ''}`}
-              style={{ borderRadius: 0 }}
-              onClick={() => setActiveTab('text')}
-            >
-              <Type size={12} /> Text
-            </button>
-            <button
-              type="button"
-              className={`seg-btn ${activeTab === 'stickers' ? 'is-active' : ''}`}
-              style={{ borderRadius: 0 }}
-              onClick={() => setActiveTab('stickers')}
-            >
-              <Smile size={12} /> Stickers
-            </button>
           </div>
 
           {activeTab === 'layout' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {/* Columns stepper + slider */}
               <div>
                 <div className="label-row">
                   <label>Columns</label>
@@ -804,7 +713,9 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                     >
                       <Minus size={12} />
                     </button>
-                    <span className="mono-val" style={{ minWidth: 24, textAlign: 'center' }}>{cols}</span>
+                    <span className="mono-val" style={{ minWidth: 24, textAlign: 'center' }}>
+                      {cols}
+                    </span>
                     <button
                       type="button"
                       className="btn btn-ghost"
@@ -828,13 +739,14 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                   onChange={(e) => {
                     const next = Number(e.target.value);
                     setCols(next);
-                    setSlotCount((s) => (s === cols * rows ? next * rows : Math.min(s, next * rows)));
+                    setSlotCount((s) =>
+                      s === cols * rows ? next * rows : Math.min(s, next * rows)
+                    );
                   }}
                   className="native-range"
                 />
               </div>
 
-              {/* Rows stepper + slider */}
               <div>
                 <div className="label-row">
                   <label>Rows</label>
@@ -851,7 +763,9 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                     >
                       <Minus size={12} />
                     </button>
-                    <span className="mono-val" style={{ minWidth: 24, textAlign: 'center' }}>{rows}</span>
+                    <span className="mono-val" style={{ minWidth: 24, textAlign: 'center' }}>
+                      {rows}
+                    </span>
                     <button
                       type="button"
                       className="btn btn-ghost"
@@ -875,13 +789,14 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                   onChange={(e) => {
                     const next = Number(e.target.value);
                     setRows(next);
-                    setSlotCount((s) => (s === cols * rows ? cols * next : Math.min(s, cols * next)));
+                    setSlotCount((s) =>
+                      s === cols * rows ? cols * next : Math.min(s, cols * next)
+                    );
                   }}
                   className="native-range"
                 />
               </div>
 
-              {/* Number of Slots stepper + slider */}
               <div>
                 <div className="label-row">
                   <label>Slots (max {maxSlots})</label>
@@ -894,7 +809,9 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                     >
                       <Minus size={12} />
                     </button>
-                    <span className="mono-val" style={{ minWidth: 24, textAlign: 'center' }}>{slotCount}</span>
+                    <span className="mono-val" style={{ minWidth: 24, textAlign: 'center' }}>
+                      {slotCount}
+                    </span>
                     <button
                       type="button"
                       className="btn btn-ghost"
@@ -985,7 +902,14 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                   <label>Gap</label>
                   <span className="mono-val">{gap}px</span>
                 </div>
-                <input type="range" min={0} max={48} value={gap} onChange={(e) => setGap(Number(e.target.value))} className="native-range" />
+                <input
+                  type="range"
+                  min={0}
+                  max={48}
+                  value={gap}
+                  onChange={(e) => setGap(Number(e.target.value))}
+                  className="native-range"
+                />
               </div>
 
               <div>
@@ -993,7 +917,14 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                   <label>Padding</label>
                   <span className="mono-val">{padding}px</span>
                 </div>
-                <input type="range" min={0} max={64} value={padding} onChange={(e) => setPadding(Number(e.target.value))} className="native-range" />
+                <input
+                  type="range"
+                  min={0}
+                  max={64}
+                  value={padding}
+                  onChange={(e) => setPadding(Number(e.target.value))}
+                  className="native-range"
+                />
               </div>
 
               <div>
@@ -1011,7 +942,8 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                         height: 24,
                         borderRadius: 0,
                         background: c,
-                        border: bgColor === c ? '2px solid #49d3b0' : '1px solid rgba(255,255,255,0.25)',
+                        border:
+                          bgColor === c ? '2px solid #49d3b0' : '1px solid rgba(255,255,255,0.25)',
                         cursor: 'pointer',
                       }}
                       aria-label={`Background ${c}`}
@@ -1021,7 +953,13 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                     type="color"
                     value={bgColor}
                     onChange={(e) => setBgColor(e.target.value)}
-                    style={{ width: 28, height: 24, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                    style={{
+                      width: 28,
+                      height: 24,
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                    }}
                   />
                 </div>
               </div>
@@ -1031,7 +969,9 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
           {activeTab === 'slot' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '11px', opacity: 0.8 }}>Slot #{selectedSlotIdx + 1} of {slotCount}</span>
+                <span style={{ fontSize: '11px', opacity: 0.8 }}>
+                  Slot #{selectedSlotIdx + 1} of {slotCount}
+                </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
                     type="button"
@@ -1051,7 +991,14 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                   </button>
                 </div>
               </div>
-              <input ref={fileInputRef} type="file" accept="image/*" multiple hidden onChange={handleUploadExtra} />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={handleUploadExtra}
+              />
 
               <div>
                 <label style={{ fontSize: '10px', opacity: 0.7, display: 'block', marginBottom: 4 }}>
@@ -1069,24 +1016,29 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                         padding: 0,
                         borderRadius: 0,
                         overflow: 'hidden',
-                        border: activeSlot.photoId === p.id ? '2px solid #49d3b0' : '1px solid rgba(255,255,255,0.18)',
+                        border:
+                          activeSlot.photoId === p.id
+                            ? '2px solid #49d3b0'
+                            : '1px solid rgba(255,255,255,0.18)',
                         cursor: 'pointer',
                       }}
                     >
-                      <img src={p.thumbnailUrl} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img
+                        src={p.thumbnailUrl}
+                        alt={p.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Global apply & reset actions */}
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   style={{ flex: 1, fontSize: '10px', padding: '6px 8px', borderRadius: 0 }}
                   onClick={applyEffectsGlobally}
-                  title="Copy this slot's Duotone, Tone & Effects to every slot"
                 >
                   <CopyCheck size={12} /> Apply to All Slots
                 </button>
@@ -1094,15 +1046,26 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                   type="button"
                   className="btn btn-ghost"
                   style={{ fontSize: '10px', padding: '6px 8px', borderRadius: 0 }}
-                  onClick={() => updateSlot(selectedSlotIdx, { effects: cloneSlotEffects(DEFAULT_SLOT_EFFECTS) })}
-                  title="Reset effects for this slot"
+                  onClick={() =>
+                    updateSlot(selectedSlotIdx, {
+                      effects: cloneSlotEffects(DEFAULT_SLOT_EFFECTS),
+                    })
+                  }
                 >
                   <RotateCcw size={12} /> Reset
                 </button>
               </div>
 
-              {/* Duotone (Canva-style custom shadow/highlight color map) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              {/* Duotone */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  paddingTop: 6,
+                  borderTop: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>DUOTONE</label>
                   <div style={{ display: 'flex', gap: 4 }}>
@@ -1116,7 +1079,6 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                           highlightColor: activeSlot.effects.shadowColor,
                         })
                       }
-                      title="Swap shadow and highlight colors"
                     >
                       <ArrowLeftRight size={11} /> Swap
                     </button>
@@ -1171,62 +1133,142 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                 </div>
               </div>
 
-              {/* Manual Tone Controls */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              {/* Tone */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  paddingTop: 6,
+                  borderTop: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
                 <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>TONE</label>
                 <div>
                   <div className="label-row">
                     <label>Brightness</label>
                     <span className="mono-val">{activeSlot.effects.brightness}</span>
                   </div>
-                  <input type="range" min={-100} max={100} value={activeSlot.effects.brightness} onChange={(e) => updateSlotEffect(selectedSlotIdx, { brightness: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={activeSlot.effects.brightness}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { brightness: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
                 <div>
                   <div className="label-row">
                     <label>Contrast</label>
                     <span className="mono-val">{activeSlot.effects.contrast}</span>
                   </div>
-                  <input type="range" min={-100} max={100} value={activeSlot.effects.contrast} onChange={(e) => updateSlotEffect(selectedSlotIdx, { contrast: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={activeSlot.effects.contrast}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { contrast: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
                 <div>
                   <div className="label-row">
                     <label>Saturation</label>
                     <span className="mono-val">{activeSlot.effects.saturation}</span>
                   </div>
-                  <input type="range" min={-100} max={100} value={activeSlot.effects.saturation} onChange={(e) => updateSlotEffect(selectedSlotIdx, { saturation: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={activeSlot.effects.saturation}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { saturation: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
               </div>
 
-              {/* Stylized Effects: Screen, Halation, Grain */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              {/* Effects */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  paddingTop: 6,
+                  borderTop: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
                 <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>EFFECTS</label>
                 <div>
                   <div className="label-row">
                     <label>Screen Glow</label>
                     <span className="mono-val">{activeSlot.effects.screen}%</span>
                   </div>
-                  <input type="range" min={0} max={100} value={activeSlot.effects.screen} onChange={(e) => updateSlotEffect(selectedSlotIdx, { screen: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activeSlot.effects.screen}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { screen: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
                 <div>
                   <div className="label-row">
                     <label>Halation / Bloom</label>
                     <span className="mono-val">{activeSlot.effects.halation}%</span>
                   </div>
-                  <input type="range" min={0} max={100} value={activeSlot.effects.halation} onChange={(e) => updateSlotEffect(selectedSlotIdx, { halation: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activeSlot.effects.halation}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { halation: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
                 <div>
                   <div className="label-row">
                     <label>Grain</label>
                     <span className="mono-val">{activeSlot.effects.grain}%</span>
                   </div>
-                  <input type="range" min={0} max={100} value={activeSlot.effects.grain} onChange={(e) => updateSlotEffect(selectedSlotIdx, { grain: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activeSlot.effects.grain}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { grain: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
                 <div>
                   <div className="label-row">
                     <label>Grain Size</label>
                     <span className="mono-val">{activeSlot.effects.grainSize}px</span>
                   </div>
-                  <input type="range" min={1} max={6} step={1} value={activeSlot.effects.grainSize} onChange={(e) => updateSlotEffect(selectedSlotIdx, { grainSize: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={1}
+                    max={6}
+                    step={1}
+                    value={activeSlot.effects.grainSize}
+                    onChange={(e) =>
+                      updateSlotEffect(selectedSlotIdx, { grainSize: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
                 <div className="segmented-row">
                   <button
@@ -1248,133 +1290,67 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onBack }) 
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              {/* Framing */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  paddingTop: 6,
+                  borderTop: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
                 <label style={{ fontSize: '10px', opacity: 0.85, fontWeight: 700 }}>FRAMING</label>
                 <div>
                   <div className="label-row">
                     <label>Slot Zoom</label>
                     <span className="mono-val">{activeSlot.zoom.toFixed(2)}×</span>
                   </div>
-                  <input type="range" min={1} max={3} step={0.05} value={activeSlot.zoom} onChange={(e) => updateSlot(selectedSlotIdx, { zoom: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.05}
+                    value={activeSlot.zoom}
+                    onChange={(e) =>
+                      updateSlot(selectedSlotIdx, { zoom: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
-
                 <div>
                   <div className="label-row">
                     <label>Pan Horizontal</label>
                     <span className="mono-val">{activeSlot.panX}</span>
                   </div>
-                  <input type="range" min={-50} max={50} value={activeSlot.panX} onChange={(e) => updateSlot(selectedSlotIdx, { panX: Number(e.target.value) })} className="native-range" />
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    value={activeSlot.panX}
+                    onChange={(e) =>
+                      updateSlot(selectedSlotIdx, { panX: Number(e.target.value) })
+                    }
+                    className="native-range"
+                  />
                 </div>
-
                 <div>
                   <div className="label-row">
                     <label>Pan Vertical</label>
                     <span className="mono-val">{activeSlot.panY}</span>
                   </div>
-                  <input type="range" min={-50} max={50} value={activeSlot.panY} onChange={(e) => updateSlot(selectedSlotIdx, { panY: Number(e.target.value) })} className="native-range" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'text' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <input
-                  type="text"
-                  className="text-input"
-                  value={newText}
-                  onChange={(e) => setNewText(e.target.value)}
-                  placeholder="Enter text…"
-                  style={{ flex: 1, padding: '6px 8px', fontSize: '12px', borderRadius: 0 }}
-                />
-                <button type="button" className="btn btn-primary" style={{ fontSize: '11px', borderRadius: 0 }} onClick={addTextOverlay}>
-                  + Add
-                </button>
-              </div>
-
-              {activeOverlay && activeOverlay.kind === 'text' && (
-                <div style={{ padding: '10px', borderRadius: 0, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <input
-                    type="text"
-                    className="text-input"
-                    value={activeOverlay.text}
-                    onChange={(e) => updateOverlay(activeOverlay.id, { text: e.target.value })}
-                    style={{ width: '100%', padding: '5px 8px', fontSize: '12px', borderRadius: 0 }}
+                    type="range"
+                    min={-50}
+                    max={50}
+                    value={activeSlot.panY}
+                    onChange={(e) =>
+                      updateSlot(selectedSlotIdx, { panY: Number(e.target.value) })
+                    }
+                    className="native-range"
                   />
-                  <div className="segmented-row">
-                    {(['space', 'plex', 'sans', 'serif'] as const).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className={`seg-btn ${activeOverlay.font === f ? 'is-active' : ''}`}
-                        style={{ fontSize: '10px', borderRadius: 0 }}
-                        onClick={() => updateOverlay(activeOverlay.id, { font: f })}
-                      >
-                        {f.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                  <div>
-                    <div className="label-row">
-                      <label>Size</label>
-                      <span className="mono-val">{activeOverlay.size}px</span>
-                    </div>
-                    <input type="range" min={16} max={96} value={activeOverlay.size} onChange={(e) => updateOverlay(activeOverlay.id, { size: Number(e.target.value) })} className="native-range" />
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input type="color" value={activeOverlay.color} onChange={(e) => updateOverlay(activeOverlay.id, { color: e.target.value })} />
-                      <button
-                        type="button"
-                        className={`btn btn-ghost ${activeOverlay.pill ? 'is-active' : ''}`}
-                        style={{ fontSize: '10px', borderRadius: 0 }}
-                        onClick={() => updateOverlay(activeOverlay.id, { pill: !activeOverlay.pill })}
-                      >
-                        BG Box
-                      </button>
-                    </div>
-                    <button type="button" className="btn btn-ghost" style={{ color: '#ff6b6b', fontSize: '11px', borderRadius: 0 }} onClick={() => deleteOverlay(activeOverlay.id)}>
-                      <Trash2 size={12} /> Remove
-                    </button>
-                  </div>
                 </div>
-              )}
-
-              {overlays.filter((o) => o.kind === 'text').length > 0 && (
-                <p style={{ fontSize: '10px', opacity: 0.6 }}>Tip: Drag text directly on the canvas.</p>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'stickers' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
-                {STICKER_PRESETS.map((s) => (
-                  <button
-                    key={s.label}
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '8px 4px', fontSize: s.isBadge ? '10px' : '18px', justifyContent: 'center', borderRadius: 0 }}
-                    onClick={() => addStickerOverlay(s.label, s.isBadge)}
-                  >
-                    {s.label}
-                  </button>
-                ))}
               </div>
-
-              {activeOverlay && activeOverlay.kind === 'sticker' && (
-                <div style={{ padding: '10px', borderRadius: 0, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div className="label-row">
-                    <label>Sticker Size ({activeOverlay.label})</label>
-                    <span className="mono-val">{activeOverlay.size}px</span>
-                  </div>
-                  <input type="range" min={24} max={140} value={activeOverlay.size} onChange={(e) => updateOverlay(activeOverlay.id, { size: Number(e.target.value) })} className="native-range" />
-                  <button type="button" className="btn btn-ghost" style={{ color: '#ff6b6b', fontSize: '11px', alignSelf: 'flex-end', borderRadius: 0 }} onClick={() => deleteOverlay(activeOverlay.id)}>
-                    <Trash2 size={12} /> Remove Sticker
-                  </button>
-                </div>
-              )}
             </div>
           )}
         </aside>

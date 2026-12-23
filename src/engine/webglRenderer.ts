@@ -388,20 +388,64 @@ export async function exportFullResolutionBlob(
   adjustments: EditAdjustments,
   exportOptions: ExportOptions
 ): Promise<Blob> {
-  const rawW = Math.max(1, Math.round(naturalWidth * exportOptions.scale));
-  const rawH = Math.max(1, Math.round(naturalHeight * exportOptions.scale));
   const MAX_DIM = 8192;
+  const rawW = Math.max(1, Math.round(exportOptions.targetWidth ?? naturalWidth * exportOptions.scale));
+  const rawH = Math.max(1, Math.round(exportOptions.targetHeight ?? naturalHeight * exportOptions.scale));
   const clampFactor = Math.min(1, MAX_DIM / Math.max(rawW, rawH));
   const outWidth = Math.max(1, Math.round(rawW * clampFactor));
   const outHeight = Math.max(1, Math.round(rawH * clampFactor));
 
-  const isUpscale = exportOptions.scale > 1.01;
+  const scaleMode = exportOptions.scaleMode ?? 'enhance';
+  const effectiveScale = Math.max(outWidth / Math.max(1, naturalWidth), outHeight / Math.max(1, naturalHeight));
+  const isUpscale = effectiveScale > 1.01;
+
+  // Pure Resize mode: render at original native resolution first, then resize cleanly/softly without sharpening
+  if (scaleMode === 'pure-resize') {
+    const nativeCanvas = document.createElement('canvas');
+    nativeCanvas.width = naturalWidth;
+    nativeCanvas.height = naturalHeight;
+    const renderer = new WebGLPhotoRenderer(nativeCanvas);
+    try {
+      renderer.setImage(sourceImage, naturalWidth, naturalHeight);
+      renderer.render(adjustments, {
+        bypass: false,
+        splitX: 0,
+        targetWidth: naturalWidth,
+        targetHeight: naturalHeight,
+      });
+
+      const resized = document.createElement('canvas');
+      resized.width = outWidth;
+      resized.height = outHeight;
+      const rctx = resized.getContext('2d');
+      if (rctx) {
+        rctx.imageSmoothingEnabled = true;
+        rctx.imageSmoothingQuality = 'low'; // intentionally un-enhanced / classic 2003 soft scale
+        rctx.drawImage(nativeCanvas, 0, 0, outWidth, outHeight);
+      }
+
+      return await new Promise<Blob>((resolve, reject) => {
+        resized.toBlob(
+          (blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('Failed to encode exported image.'));
+          },
+          exportOptions.format,
+          exportOptions.format === 'image/jpeg' ? exportOptions.quality : undefined
+        );
+      });
+    } finally {
+      renderer.dispose();
+    }
+  }
+
+  // Enhanced Upscale / Downscale mode
   const effectiveAdjustments: EditAdjustments =
-    isUpscale && exportOptions.resampleMode === 'crisp'
+    isUpscale && exportOptions.resampleMode !== 'smooth'
       ? {
           ...adjustments,
-          sharpen: Math.min(100, adjustments.sharpen + 18),
-          detail: Math.min(100, adjustments.detail + 10),
+          sharpen: Math.min(100, adjustments.sharpen + 22),
+          detail: Math.min(100, adjustments.detail + 12),
         }
       : adjustments;
 
@@ -420,7 +464,7 @@ export async function exportFullResolutionBlob(
     });
 
     // If downscaling heavily (< 0.65x), step through a high-quality 2D resample pass to reduce aliasing
-    if (exportOptions.scale < 0.65) {
+    if (effectiveScale < 0.65) {
       const smooth = document.createElement('canvas');
       smooth.width = outWidth;
       smooth.height = outHeight;

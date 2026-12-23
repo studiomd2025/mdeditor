@@ -5,7 +5,6 @@ import {
   Columns2,
   Download,
   Eye,
-  Grid2x2,
   History,
   Redo2,
   RotateCcw,
@@ -14,7 +13,8 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { ImageMetadata, SyncStatus } from '../types/editor';
+import { AppMode, ImageMetadata, SyncStatus } from '../types/editor';
+import { ModeSwitcher } from './ModeSwitcher';
 
 interface TopBarProps {
   imageMeta: ImageMetadata | null;
@@ -38,7 +38,7 @@ interface TopBarProps {
   onToggleSplit: () => void;
   onReset: () => void;
   onOpenSync: () => void;
-  onOpenCollage: () => void;
+  onChangeMode: (mode: AppMode) => void;
   onOpenExport: () => void;
   onCycleSample: () => void;
 }
@@ -65,7 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleSplit,
   onReset,
   onOpenSync,
-  onOpenCollage,
+  onChangeMode,
   onOpenExport,
   onCycleSample,
 }) => {
@@ -75,7 +75,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand">
           <img src="/icons/favicon.png" alt="MD Editor" className="brand-icon" />
           <span className="brand-name">MD EDITOR</span>
-          <span className="brand-tag hide-lg">90s HD // DE-SYNTH</span>
+          <ModeSwitcher mode="edit" onChangeMode={onChangeMode} />
         </div>
 
         {imageMeta && (
@@ -209,16 +209,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="btn-label-lg">
             {!isOnline ? 'OFFLINE' : hasQueuedSync ? 'SYNC*' : 'SYNC'}
           </span>
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={onOpenCollage}
-          title="Open Photo Grid & Collage Studio"
-        >
-          <Grid2x2 size={14} />
-          <span className="btn-label-lg">GRID</span>
         </button>
 
         <button

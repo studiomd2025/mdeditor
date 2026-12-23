@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Download, Lock, Unlock, X } from 'lucide-react';
-import { ExportOptions, ImageMetadata } from '../types/editor';
+import { ExportOptions, ImageMetadata, ScaleMode } from '../types/editor';
+import {
+  computeTargetDimensions,
+  getScaleActionLabel,
+  RESOLUTION_PRESETS,
+} from '../utils/scaleOptions';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -12,17 +17,6 @@ interface ExportModalProps {
   onExportSingle: (options: ExportOptions) => void;
   onExportBatchZip: (options: ExportOptions) => void;
 }
-
-const SCALE_PRESETS = [
-  { label: '0.25×', value: 0.25 },
-  { label: '0.5×', value: 0.5 },
-  { label: '0.75×', value: 0.75 },
-  { label: '1×', value: 1 },
-  { label: '1.5×', value: 1.5 },
-  { label: '2×', value: 2 },
-  { label: '3×', value: 3 },
-  { label: '4×', value: 4 },
-];
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   isOpen,
@@ -36,57 +30,73 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const [format, setFormat] = useState<'image/jpeg' | 'image/png'>('image/jpeg');
   const [quality, setQuality] = useState(92);
-  const [scale, setScale] = useState<number>(1);
+  const [scaleMode, setScaleMode] = useState<ScaleMode>('enhance');
   const [resampleMode, setResampleMode] = useState<'smooth' | 'crisp'>('crisp');
+  const [selectedPreset, setSelectedPreset] = useState<string>('orig');
+  const [targetW, setTargetW] = useState(1600);
+  const [targetH, setTargetH] = useState(1200);
   const [lockAspect, setLockAspect] = useState(true);
   const [mode, setMode] = useState<'single' | 'zip'>('single');
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && imageMeta) {
       setMode(selectedBatchCount > 1 ? 'zip' : 'single');
+      setSelectedPreset('orig');
+      setTargetW(imageMeta.width);
+      setTargetH(imageMeta.height);
     }
-  }, [isOpen, selectedBatchCount]);
+  }, [isOpen, selectedBatchCount, imageMeta?.width, imageMeta?.height]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isOpen || !imageMeta) return null;
 
-  const rawW = Math.max(1, Math.round(imageMeta.width * scale));
-  const rawH = Math.max(1, Math.round(imageMeta.height * scale));
-  const clamped = Math.max(rawW, rawH) > 8192;
-  const clampFactor = Math.min(1, 8192 / Math.max(rawW, rawH));
-  const outW = Math.max(1, Math.round(rawW * clampFactor));
-  const outH = Math.max(1, Math.round(rawH * clampFactor));
-  const megapixels = ((outW * outH) / 1_000_000).toFixed(1);
-  const isUpscale = scale > 1.01;
-  const isDownscale = scale < 0.99;
+  const srcW = imageMeta.width;
+  const srcH = imageMeta.height;
+  const actionLabel = getScaleActionLabel(srcW, srcH, targetW, targetH, scaleMode);
+  const megapixels = ((targetW * targetH) / 1_000_000).toFixed(2);
+  const isUpscale = targetW * targetH > srcW * srcH;
+
+  const handleSelectPreset = (id: string, longEdge: number) => {
+    setSelectedPreset(id);
+    const dims = computeTargetDimensions(srcW, srcH, longEdge);
+    setTargetW(dims.width);
+    setTargetH(dims.height);
+  };
 
   const handleWidthInput = (val: string) => {
     const n = Number(val);
-    if (!Number.isFinite(n) || n <= 0) return;
-    const nextScale = Math.min(4, Math.max(0.1, n / imageMeta.width));
+    if (!Number.isFinite(n) || n < 16) return;
+    const w = Math.min(8192, Math.round(n));
+    setSelectedPreset('custom');
+    setTargetW(w);
     if (lockAspect) {
-      setScale(nextScale);
-    } else {
-      setScale(nextScale);
+      setTargetH(Math.max(16, Math.min(8192, Math.round(w * (srcH / Math.max(1, srcW))))));
     }
   };
 
   const handleHeightInput = (val: string) => {
     const n = Number(val);
-    if (!Number.isFinite(n) || n <= 0) return;
-    const nextScale = Math.min(4, Math.max(0.1, n / imageMeta.height));
-    setScale(nextScale);
+    if (!Number.isFinite(n) || n < 16) return;
+    const h = Math.min(8192, Math.round(n));
+    setSelectedPreset('custom');
+    setTargetH(h);
+    if (lockAspect) {
+      setTargetW(Math.max(16, Math.min(8192, Math.round(h * (srcW / Math.max(1, srcH))))));
+    }
   };
 
   const options: ExportOptions = {
     format,
     quality: quality / 100,
-    scale,
+    scale: targetW / Math.max(1, srcW),
+    targetWidth: mode === 'single' ? targetW : undefined,
+    targetHeight: mode === 'single' ? targetH : undefined,
+    scaleMode,
     resampleMode,
   };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" style={{ borderRadius: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Export & Scale</h3>
           <button type="button" className="icon-close" onClick={onClose} aria-label="Close">
@@ -102,6 +112,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   className={`seg-btn ${mode === 'zip' ? 'is-active' : ''}`}
+                  style={{ borderRadius: 0 }}
                   onClick={() => setMode('zip')}
                 >
                   Batch ZIP ({selectedBatchCount} photos)
@@ -109,6 +120,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   className={`seg-btn ${mode === 'single' ? 'is-active' : ''}`}
+                  style={{ borderRadius: 0 }}
                   onClick={() => setMode('single')}
                 >
                   Active Photo Only
@@ -123,6 +135,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <button
                 type="button"
                 className={`seg-btn ${format === 'image/jpeg' ? 'is-active' : ''}`}
+                style={{ borderRadius: 0 }}
                 onClick={() => setFormat('image/jpeg')}
               >
                 JPEG (Compact)
@@ -130,6 +143,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <button
                 type="button"
                 className={`seg-btn ${format === 'image/png' ? 'is-active' : ''}`}
+                style={{ borderRadius: 0 }}
                 onClick={() => setFormat('image/png')}
               >
                 PNG (Lossless)
@@ -155,24 +169,53 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           <div className="form-group">
+            <label>Scaling Mode</label>
+            <div className="segmented-row">
+              <button
+                type="button"
+                className={`seg-btn ${scaleMode === 'enhance' ? 'is-active' : ''}`}
+                style={{ borderRadius: 0, fontSize: '11px' }}
+                onClick={() => setScaleMode('enhance')}
+              >
+                Upscale / Downscale
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${scaleMode === 'pure-resize' ? 'is-active' : ''}`}
+                style={{ borderRadius: 0, fontSize: '11px' }}
+                onClick={() => setScaleMode('pure-resize')}
+              >
+                Pure Resize (2003 Style)
+              </button>
+            </div>
+          </div>
+
+          <div className="form-group">
             <div className="label-row">
-              <label>
-                Upscaler / Downscaler{' '}
-                <span style={{ color: isUpscale ? '#49d3b0' : isDownscale ? '#f5b961' : undefined, fontSize: '10px', marginLeft: 6 }}>
-                  {isUpscale ? 'UPSCALE' : isDownscale ? 'DOWNSCALE' : 'ORIGINAL'}
-                </span>
-              </label>
-              <span className="mono-val">{Math.round(scale * 100)}%</span>
+              <label>Target Resolution</label>
+              <span
+                className="mono-val"
+                style={{
+                  color:
+                    actionLabel === 'UPSCALE'
+                      ? '#49d3b0'
+                      : actionLabel === 'RESIZE'
+                        ? '#f5b961'
+                        : undefined,
+                }}
+              >
+                {actionLabel}
+              </span>
             </div>
 
-            <div className="segmented-row" style={{ flexWrap: 'wrap', gap: '4px' }}>
-              {SCALE_PRESETS.map((p) => (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
+              {RESOLUTION_PRESETS.map((p) => (
                 <button
-                  key={p.label}
+                  key={p.id}
                   type="button"
-                  className={`seg-btn ${Math.abs(scale - p.value) < 0.01 ? 'is-active' : ''}`}
-                  style={{ flex: '1 1 22%', padding: '6px 4px', fontSize: '11px' }}
-                  onClick={() => setScale(p.value)}
+                  className={`seg-btn ${selectedPreset === p.id ? 'is-active' : ''}`}
+                  style={{ borderRadius: 0, padding: '6px 4px', fontSize: '11px' }}
+                  onClick={() => handleSelectPreset(p.id, p.longEdge)}
                 >
                   {p.label}
                 </button>
@@ -181,49 +224,54 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
               <div style={{ flex: 1 }}>
-                <span style={{ display: 'block', fontSize: '10px', opacity: 0.65, marginBottom: '3px' }}>WIDTH (PX)</span>
+                <span style={{ display: 'block', fontSize: '10px', opacity: 0.65, marginBottom: '3px' }}>
+                  WIDTH (PX)
+                </span>
                 <input
                   type="number"
                   min={16}
                   max={8192}
-                  value={outW}
+                  value={targetW}
                   onChange={(e) => handleWidthInput(e.target.value)}
                   className="text-input"
-                  style={{ width: '100%', padding: '6px 8px', fontSize: '12px' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: '12px', borderRadius: 0 }}
                 />
               </div>
               <button
                 type="button"
                 className={`btn btn-ghost ${lockAspect ? 'is-active' : ''}`}
-                style={{ marginTop: '16px', padding: '6px' }}
+                style={{ marginTop: '16px', padding: '6px', borderRadius: 0 }}
                 onClick={() => setLockAspect((v) => !v)}
                 title="Aspect ratio lock"
               >
                 {lockAspect ? <Lock size={13} /> : <Unlock size={13} />}
               </button>
               <div style={{ flex: 1 }}>
-                <span style={{ display: 'block', fontSize: '10px', opacity: 0.65, marginBottom: '3px' }}>HEIGHT (PX)</span>
+                <span style={{ display: 'block', fontSize: '10px', opacity: 0.65, marginBottom: '3px' }}>
+                  HEIGHT (PX)
+                </span>
                 <input
                   type="number"
                   min={16}
                   max={8192}
-                  value={outH}
+                  value={targetH}
                   onChange={(e) => handleHeightInput(e.target.value)}
                   className="text-input"
-                  style={{ width: '100%', padding: '6px 8px', fontSize: '12px' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: '12px', borderRadius: 0 }}
                 />
               </div>
             </div>
 
-            {isUpscale && (
+            {scaleMode === 'enhance' && isUpscale && (
               <div style={{ marginTop: '10px' }}>
                 <span style={{ display: 'block', fontSize: '10px', opacity: 0.7, marginBottom: '4px' }}>
-                  UPSCALE MODE
+                  ENHANCEMENT
                 </span>
                 <div className="segmented-row">
                   <button
                     type="button"
                     className={`seg-btn ${resampleMode === 'crisp' ? 'is-active' : ''}`}
+                    style={{ borderRadius: 0 }}
                     onClick={() => setResampleMode('crisp')}
                   >
                     Crisp (Edge Enhance)
@@ -231,34 +279,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <button
                     type="button"
                     className={`seg-btn ${resampleMode === 'smooth' ? 'is-active' : ''}`}
+                    style={{ borderRadius: 0 }}
                     onClick={() => setResampleMode('smooth')}
                   >
-                    Smooth (Soft)
+                    Smooth
                   </button>
                 </div>
               </div>
             )}
 
             <p className="field-note">
-              {mode === 'zip'
-                ? `Exports ${selectedBatchCount} photos scaled to ${Math.round(scale * 100)}%.`
-                : (
-                  <>
-                    Output: <strong>{outW} × {outH} px</strong> ({megapixels} MP)
-                    {clamped && <span style={{ color: '#f5b961' }}> · capped at 8192px</span>}
-                  </>
-                )}
+              {mode === 'zip' ? (
+                `Exports ${selectedBatchCount} photos using ${actionLabel.toLowerCase()} ratio.`
+              ) : (
+                <>
+                  Output: <strong>{targetW} × {targetH} px</strong> ({megapixels} MP)
+                </>
+              )}
             </p>
           </div>
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isExporting}>
+          <button type="button" className="btn btn-ghost" style={{ borderRadius: 0 }} onClick={onClose} disabled={isExporting}>
             Cancel
           </button>
           <button
             type="button"
             className="btn btn-primary"
+            style={{ borderRadius: 0 }}
             disabled={isExporting}
             onClick={() =>
               mode === 'zip' && selectedBatchCount > 1
@@ -274,11 +323,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   : 'Rendering…'
                 : mode === 'zip' && selectedBatchCount > 1
                   ? `Download ZIP (${selectedBatchCount})`
-                  : isUpscale
-                    ? `Upscale & Download`
-                    : isDownscale
-                      ? `Downscale & Download`
-                      : 'Download Image'}
+                  : `${actionLabel === 'ORIGINAL' ? 'Download' : actionLabel === 'UPSCALE' ? 'Upscale & Download' : actionLabel === 'DOWNSCALE' ? 'Downscale & Download' : 'Resize & Download'}`}
             </span>
           </button>
         </div>

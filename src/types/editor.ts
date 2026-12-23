@@ -115,10 +115,17 @@ export interface SavedSessionState {
   updatedAt: string;
 }
 
+export type AppMode = 'edit' | 'grid' | 'scale';
+
+export type ScaleMode = 'enhance' | 'pure-resize';
+
 export interface ExportOptions {
   format: 'image/jpeg' | 'image/png';
   quality: number; // 0.1 to 1.0 for JPEG
-  scale: number; // e.g. 0.25..4.0 (downscale < 1, upscale > 1)
+  scale: number; // ratio relative to original width/height
+  targetWidth?: number;
+  targetHeight?: number;
+  scaleMode?: ScaleMode;
   resampleMode?: 'smooth' | 'crisp';
 }
 
