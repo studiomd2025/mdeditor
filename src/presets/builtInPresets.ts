@@ -37,6 +37,9 @@ export const DEFAULT_ADJUSTMENTS: EditAdjustments = {
   duotoneShadowColor: '#0c061f',
   duotoneMidtoneColor: '#5b36d6',
   duotoneHighlightColor: '#f5f2ff',
+  tritoneTextureType: 0,
+  tritoneTextureStrength: 0,
+  tritoneTextureScale: 6,
   screenGlow: 0,
   selectivePoints: [],
 };
@@ -342,6 +345,8 @@ export const ADJUSTMENT_META: {
   { key: 'grainMono', label: 'Grain Monochrome (0=Color, 1=Mono)' },
   { key: 'grainSize', label: 'Grain Size' },
   { key: 'screenGlow', label: 'Screen Glow' },
+  { key: 'tritoneTextureStrength', label: 'Texture Strength' },
+  { key: 'tritoneTextureScale', label: 'Texture Scale' },
   { key: 'chromaTame', label: 'Chroma Taming' },
   { key: 'blackAnchor', label: 'Black Anchor', bipolar: true },
 ];

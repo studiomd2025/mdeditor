@@ -56,11 +56,14 @@ uniform float u_midLuma;
 uniform vec3 u_highTint;
 uniform float u_highLuma;
 
-// Tritone color map & Screen Glow
+// Tritone color map, Texture & Screen Glow
 uniform float u_duotoneAmount;
 uniform vec3 u_duotoneShadow;
 uniform vec3 u_duotoneMidtone;
 uniform vec3 u_duotoneHighlight;
+uniform float u_tritoneTexType;
+uniform float u_tritoneTexStrength;
+uniform float u_tritoneTexScale;
 uniform float u_screenGlow;
 
 // Selective Edit (up to 8 Snapseed-style Control Points)
@@ -631,6 +634,41 @@ void main() {
   if (u_screenGlow > 0.001) {
     vec3 clamped = clamp(col, 0.0, 1.0);
     col = clamp(1.0 - (1.0 - clamped) * (1.0 - clamped * u_screenGlow), 0.0, 1.0);
+  }
+
+  // 11d. Tritone Texture (Halftone Dot, LED Grid, Canvas Weave, Scanlines)
+  if (u_tritoneTexType > 0.5 && u_tritoneTexStrength > 0.001) {
+    float cell = max(2.0, u_tritoneTexScale);
+    vec2 px = v_texCoord * u_resolution;
+    vec2 cellUv = fract(px / cell) - 0.5;
+    float pattern = 1.0;
+
+    if (u_tritoneTexType < 1.5) {
+      // Halftone dot
+      float lum = getLuma(clamp(col, 0.0, 1.0));
+      float dotR = max(0.08, sqrt(max(0.0, 1.0 - lum)) * 0.62);
+      float dist = length(cellUv);
+      float dotShade = dist < dotR ? 0.62 : 1.08;
+      pattern = mix(1.0, dotShade, u_tritoneTexStrength);
+    } else if (u_tritoneTexType < 2.5) {
+      // LED matrix grid
+      float dist = length(cellUv);
+      float mask = dist < 0.36 ? 1.12 : 0.42;
+      pattern = mix(1.0, mask, u_tritoneTexStrength);
+    } else if (u_tritoneTexType < 3.5) {
+      // Canvas crosshatch weave
+      vec2 f = fract(px / cell);
+      float waveX = sin(f.x * 6.2831853) * 0.5 + 0.5;
+      float waveY = sin(f.y * 6.2831853) * 0.5 + 0.5;
+      float weave = 0.72 + 0.28 * (waveX * 0.55 + waveY * 0.45);
+      pattern = mix(1.0, weave, u_tritoneTexStrength);
+    } else {
+      // Scanlines
+      float rowIdx = floor(px.y / max(1.0, floor(cell * 0.5 + 0.5)));
+      float line = mod(rowIdx, 2.0) < 0.5 ? 1.06 : 0.64;
+      pattern = mix(1.0, line, u_tritoneTexStrength);
+    }
+    col = clamp(col * pattern, 0.0, 1.0);
   }
 
   // 12. Parametric Tone Curves (Master RGB + R/G/B channels)

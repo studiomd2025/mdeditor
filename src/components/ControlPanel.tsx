@@ -143,7 +143,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [biasExpanded, setBiasExpanded] = useState(true);
   const [curvesExpanded, setCurvesExpanded] = useState(true);
   const [wheelsExpanded, setWheelsExpanded] = useState(true);
-  const [duotoneExpanded, setDuotoneExpanded] = useState(false);
+  const [duotoneExpanded, setDuotoneExpanded] = useState(true);
   const [opticsExpanded, setOpticsExpanded] = useState(true);
   const [selectiveExpanded, setSelectiveExpanded] = useState(true);
   const [detailExpanded, setDetailExpanded] = useState(true);
@@ -317,7 +317,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           onClick={() => selectMobileTab('color')}
         >
           <Sliders size={12} />
-          <span>COLOR</span>
+          <span>TUNE</span>
         </button>
         <button
           type="button"
@@ -326,8 +326,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           className={`mobile-tab ${mobileTab === 'grade' ? 'is-active' : ''}`}
           onClick={() => selectMobileTab('grade')}
         >
-          <Activity size={12} />
-          <span>CURVES</span>
+          <Palette size={12} />
+          <span>COLOR</span>
         </button>
         <button
           type="button"
@@ -692,8 +692,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </div>
         </section>
 
-        {/* CORE COLOR & LIGHT + COLLAPSIBLE 90S COLOR BIAS */}
+        {/* TUNE IMAGE: ADJUST + TONE CURVES */}
         <section className={`panel-section ${mobileTab === 'color' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.12em', opacity: 0.55, marginBottom: '6px', paddingLeft: '2px' }}>
+            TUNE IMAGE
+          </div>
           <div className="collapsible-block">
             <button
               type="button"
@@ -703,7 +706,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               <span className="section-title-group">
                 <Sliders size={13} />
-                <span>Light &amp; Color</span>
+                <span>Adjust</span>
               </span>
               {colorExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
@@ -791,7 +794,38 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             )}
           </div>
 
-          {/* Collapsible 90s Color Bias */}
+          {/* Tone Curves (inside Tune Image) */}
+          <div className="collapsible-block">
+            <button
+              type="button"
+              className="collapsible-trigger"
+              onClick={() => setCurvesExpanded((v) => !v)}
+              aria-expanded={curvesExpanded}
+            >
+              <span className="section-title-group">
+                <Activity size={13} />
+                <span>Tone Curves</span>
+              </span>
+              {curvesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {curvesExpanded && (
+              <div className="collapsible-body">
+                <CurveEditor
+                  curves={adjustments.curves}
+                  onChangeChannel={onUpdateCurveChannel}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* COLOR: HSL + COLOR GRADING + TRITONE */}
+        <section className={`panel-section ${mobileTab === 'grade' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.12em', opacity: 0.55, marginBottom: '6px', paddingLeft: '2px' }}>
+            COLOR
+          </div>
+          {/* HSL (formerly 90s Color Bias) */}
           <div className="collapsible-block">
             <button
               type="button"
@@ -801,7 +835,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               <span className="section-title-group">
                 <Palette size={13} />
-                <span>90s Color Bias</span>
+                <span>HSL</span>
               </span>
               {biasExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
@@ -867,33 +901,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               </div>
             )}
           </div>
-        </section>
-
-        {/* TONE CURVES & 3-WAY COLOR GRADING */}
-        <section className={`panel-section ${mobileTab === 'grade' ? 'mobile-visible' : 'mobile-hidden'}`}>
-          <div className="collapsible-block">
-            <button
-              type="button"
-              className="collapsible-trigger"
-              onClick={() => setCurvesExpanded((v) => !v)}
-              aria-expanded={curvesExpanded}
-            >
-              <span className="section-title-group">
-                <Activity size={13} />
-                <span>Tone Curves</span>
-              </span>
-              {curvesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
-
-            {curvesExpanded && (
-              <div className="collapsible-body">
-                <CurveEditor
-                  curves={adjustments.curves}
-                  onChangeChannel={onUpdateCurveChannel}
-                />
-              </div>
-            )}
-          </div>
 
           <div className="collapsible-block">
             <button
@@ -918,10 +925,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               </div>
             )}
           </div>
-        </section>
-
-        {/* DUOTONE (CANVA-STYLE COLOR MAP) */}
-        <section className={`panel-section ${mobileTab === 'grade' ? 'mobile-visible' : 'mobile-hidden'}`}>
           <div className="collapsible-block">
             <button
               type="button"
@@ -1043,6 +1046,59 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onChange={(v) => onUpdateDuotone({ duotoneIntensity: v, duotoneEnabled: 1 })}
                   onReset={() => onUpdateDuotone({ duotoneIntensity: 100 })}
                 />
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                  <span style={{ fontSize: '10px', opacity: 0.78, fontWeight: 700, letterSpacing: '0.06em' }}>
+                    TEXTURE
+                  </span>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4 }}>
+                    {[
+                      { id: 0, label: 'Off' },
+                      { id: 1, label: 'Dot' },
+                      { id: 2, label: 'LED' },
+                      { id: 3, label: 'Canvas' },
+                      { id: 4, label: 'Line' },
+                    ].map((pat) => (
+                      <button
+                        key={pat.id}
+                        type="button"
+                        className={`seg-btn ${(adjustments.tritoneTextureType ?? 0) === pat.id ? 'is-active' : ''}`}
+                        style={{ borderRadius: 0, padding: '5px 2px', fontSize: '10px', minWidth: 0 }}
+                        onClick={() => {
+                          onUpdateAdjustment('tritoneTextureType', pat.id);
+                          if (pat.id > 0 && (adjustments.tritoneTextureStrength ?? 0) === 0) {
+                            onUpdateAdjustment('tritoneTextureStrength', 45);
+                          }
+                        }}
+                      >
+                        {pat.label}
+                      </button>
+                    ))}
+                  </div>
+                  <SliderControl
+                    label="Texture Strength"
+                    hint="PATTERN"
+                    value={adjustments.tritoneTextureStrength ?? 0}
+                    min={0}
+                    max={100}
+                    onChange={(v) => {
+                      if ((adjustments.tritoneTextureType ?? 0) === 0 && v > 0) {
+                        onUpdateAdjustment('tritoneTextureType', 1);
+                      }
+                      onUpdateAdjustment('tritoneTextureStrength', v);
+                    }}
+                    onReset={() => onUpdateAdjustment('tritoneTextureStrength', 0)}
+                  />
+                  <SliderControl
+                    label="Texture Scale"
+                    hint="CELL PX"
+                    value={adjustments.tritoneTextureScale ?? 6}
+                    min={2}
+                    max={16}
+                    onChange={(v) => onUpdateAdjustment('tritoneTextureScale', v)}
+                    onReset={() => onUpdateAdjustment('tritoneTextureScale', 6)}
+                  />
+                </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
                   <span style={{ fontSize: '10px', opacity: 0.78, fontWeight: 700, letterSpacing: '0.06em' }}>

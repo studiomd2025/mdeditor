@@ -1250,6 +1250,79 @@ export const CollagePage: React.FC<CollagePageProps> = ({ batchItems, onChangeMo
                     className="native-range"
                   />
                 </div>
+
+                {/* Texture (Halftone Dot, LED, Canvas, Scanlines) */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  <label style={{ fontSize: '10px', opacity: 0.78, fontWeight: 700 }}>TEXTURE</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4 }}>
+                    {[
+                      { id: 0, label: 'Off' },
+                      { id: 1, label: 'Dot' },
+                      { id: 2, label: 'LED' },
+                      { id: 3, label: 'Canvas' },
+                      { id: 4, label: 'Line' },
+                    ].map((pat) => (
+                      <button
+                        key={pat.id}
+                        type="button"
+                        className={`seg-btn ${activeSlot.effects.textureType === pat.id ? 'is-active' : ''}`}
+                        style={{ borderRadius: 0, padding: '5px 2px', fontSize: '10px', minWidth: 0 }}
+                        onClick={() =>
+                          updateSlotEffect(selectedSlotIdx, {
+                            textureType: pat.id,
+                            textureStrength:
+                              pat.id > 0 && activeSlot.effects.textureStrength === 0
+                                ? 45
+                                : activeSlot.effects.textureStrength,
+                          })
+                        }
+                      >
+                        {pat.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <div className="label-row">
+                      <label>Texture Strength</label>
+                      <span className="mono-val">{activeSlot.effects.textureStrength}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={activeSlot.effects.textureStrength}
+                      onChange={(e) =>
+                        updateSlotEffect(selectedSlotIdx, {
+                          textureStrength: Number(e.target.value),
+                          textureType:
+                            activeSlot.effects.textureType === 0 && Number(e.target.value) > 0
+                              ? 1
+                              : activeSlot.effects.textureType,
+                        })
+                      }
+                      className="native-range"
+                    />
+                  </div>
+                  <div>
+                    <div className="label-row">
+                      <label>Texture Scale</label>
+                      <span className="mono-val">{activeSlot.effects.textureScale}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={2}
+                      max={16}
+                      step={1}
+                      value={activeSlot.effects.textureScale}
+                      onChange={(e) =>
+                        updateSlotEffect(selectedSlotIdx, {
+                          textureScale: Number(e.target.value),
+                        })
+                      }
+                      className="native-range"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Tone */}

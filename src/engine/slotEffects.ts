@@ -4,6 +4,9 @@ export interface SlotEffects {
   midtoneColor: string;
   highlightColor: string;
   duotoneIntensity: number; // 0..100
+  textureType: number; // 0=Off, 1=Dot, 2=LED, 3=Canvas, 4=Scanline
+  textureStrength: number; // 0..100
+  textureScale: number; // 2..16 px
   brightness: number; // -100..100
   contrast: number; // -100..100
   saturation: number; // -100..100
@@ -20,6 +23,9 @@ export const DEFAULT_SLOT_EFFECTS: SlotEffects = {
   midtoneColor: '#5b36d6',
   highlightColor: '#f5f2ff',
   duotoneIntensity: 100,
+  textureType: 0,
+  textureStrength: 0,
+  textureScale: 6,
   brightness: 0,
   contrast: 0,
   saturation: 0,
@@ -78,6 +84,7 @@ function hashNoise(x: number, y: number, seed: number): number {
 export function hasActiveSlotEffects(fx: SlotEffects): boolean {
   return (
     fx.duotoneEnabled ||
+    (fx.textureType > 0 && fx.textureStrength > 0) ||
     fx.brightness !== 0 ||
     fx.contrast !== 0 ||
     fx.saturation !== 0 ||
@@ -116,6 +123,7 @@ export function renderSlotWithEffects(
 
   const needsPixelPass =
     fx.duotoneEnabled ||
+    (fx.textureType > 0 && fx.textureStrength > 0) ||
     fx.brightness !== 0 ||
     fx.contrast !== 0 ||
     fx.saturation !== 0 ||
@@ -138,6 +146,9 @@ export function renderSlotWithEffects(
     const duoMix = fx.duotoneEnabled ? Math.max(0, Math.min(1, fx.duotoneIntensity / 100)) : 0;
 
     const screenAmt = Math.max(0, Math.min(1, fx.screen / 100));
+    const texType = fx.textureType | 0;
+    const texAmt = texType > 0 ? Math.max(0, Math.min(1, fx.textureStrength / 100)) : 0;
+    const texCell = Math.max(2, Math.min(16, Math.round(fx.textureScale || 6)));
     const grainAmp = (fx.grain / 100) * 115;
     const grainBlock = Math.max(1, Math.round(fx.grainSize));
     const useMono = fx.grainMono;
@@ -216,7 +227,45 @@ export function renderSlotWithEffects(
           b = sb * 255;
         }
 
-        // 6. Grain (stipple / film noise)
+        // 6. Texture (Halftone Dot, LED Grid, Canvas Weave, Scanlines)
+        if (texAmt > 0) {
+          let pattern = 1;
+          if (texType === 1) {
+            // Halftone dot: dot radius driven by darkness (1 - luma)
+            const lumaNorm = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+            const fxCell = ((x % texCell) + 0.5) / texCell - 0.5;
+            const fyCell = ((y % texCell) + 0.5) / texCell - 0.5;
+            const dist = Math.hypot(fxCell, fyCell);
+            const dotR = Math.max(0.08, Math.sqrt(Math.max(0, 1 - lumaNorm)) * 0.62);
+            const inDot = dist < dotR ? 0 : 1;
+            const dotShade = inDot ? 1.08 : 0.62;
+            pattern = 1 + (dotShade - 1) * texAmt;
+          } else if (texType === 2) {
+            // LED matrix grid
+            const fxCell = ((x % texCell) + 0.5) / texCell - 0.5;
+            const fyCell = ((y % texCell) + 0.5) / texCell - 0.5;
+            const dist = Math.hypot(fxCell, fyCell);
+            const mask = dist < 0.36 ? 1.12 : 0.42;
+            pattern = 1 + (mask - 1) * texAmt;
+          } else if (texType === 3) {
+            // Canvas crosshatch weave
+            const u = (x % texCell) / texCell;
+            const v = (y % texCell) / texCell;
+            const waveX = Math.sin(u * Math.PI * 2) * 0.5 + 0.5;
+            const waveY = Math.sin(v * Math.PI * 2) * 0.5 + 0.5;
+            const weave = 0.72 + 0.28 * (waveX * 0.55 + waveY * 0.45);
+            pattern = 1 + (weave - 1) * texAmt;
+          } else if (texType === 4) {
+            // Broadcast scanlines
+            const line = Math.floor(y / Math.max(1, Math.round(texCell * 0.5))) % 2 === 0 ? 1.06 : 0.64;
+            pattern = 1 + (line - 1) * texAmt;
+          }
+          r *= pattern;
+          g *= pattern;
+          b *= pattern;
+        }
+
+        // 7. Grain (stipple / film noise)
         if (grainAmp > 0) {
           const gx = Math.floor(x / grainBlock);
           if (useMono) {

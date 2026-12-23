@@ -101,6 +101,10 @@ export interface EditAdjustments {
   duotoneShadowColor: string; // #RRGGBB
   duotoneMidtoneColor: string; // #RRGGBB
   duotoneHighlightColor: string; // #RRGGBB
+  /** Tritone texture overlay (0=Off, 1=Dot, 2=LED, 3=Canvas, 4=Scanline) */
+  tritoneTextureType: number;
+  tritoneTextureStrength: number; // 0..100
+  tritoneTextureScale: number; // 2..16 px
   /** Screen Glow luminous lift (matches Grid Studio): 0 to 100 */
   screenGlow: number;
   /** Snapseed-style local selective control points */
