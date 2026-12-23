@@ -336,18 +336,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           className={`mobile-tab ${mobileTab === 'optics' ? 'is-active' : ''}`}
           onClick={() => selectMobileTab('optics')}
         >
-          <Aperture size={12} />
-          <span>OPTICS</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileTab === 'desynth'}
-          className={`mobile-tab ${mobileTab === 'desynth' ? 'is-active' : ''}`}
-          onClick={() => selectMobileTab('desynth')}
-        >
           <Wand2 size={12} />
-          <span>SYNTH</span>
+          <span>EFFECTS</span>
         </button>
       </div>
 
@@ -1164,8 +1154,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </div>
         </section>
 
-        {/* 1990s CAMERA OPTICS */}
+        {/* EFFECTS: OPTICS, DETAIL, DE-SYNTHETIC */}
         <section className={`panel-section ${mobileTab === 'optics' ? 'mobile-visible' : 'mobile-hidden'}`}>
+          <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.12em', opacity: 0.55, marginBottom: '6px', paddingLeft: '2px' }}>
+            EFFECTS
+          </div>
           <div className="collapsible-block">
             <button
               type="button"
@@ -1251,7 +1244,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </div>
         </section>
 
-        {/* SELECTIVE EDIT (SNAPSEED-STYLE AUTO & MANUAL) */}
+        {/* SELECTIVE EDIT (IN TUNE IMAGE) */}
         <section className={`panel-section ${mobileTab === 'color' ? 'mobile-visible' : 'mobile-hidden'}`}>
           <div className="collapsible-block">
             <button
@@ -1498,7 +1491,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </section>
 
         {/* DETAIL (SHARPEN & MICRO-CLARITY) */}
-        <section className={`panel-section ${mobileTab === 'desynth' ? 'mobile-visible' : 'mobile-hidden'}`}>
+        <section className={`panel-section ${mobileTab === 'optics' ? 'mobile-visible' : 'mobile-hidden'}`}>
           <div className="collapsible-block">
             <button
               type="button"
@@ -1540,7 +1533,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </section>
 
         {/* DE-SYNTHETIC / GROUNDED */}
-        <section className={`panel-section ${mobileTab === 'desynth' ? 'mobile-visible' : 'mobile-hidden'}`}>
+        <section className={`panel-section ${mobileTab === 'optics' ? 'mobile-visible' : 'mobile-hidden'}`}>
           <div className="collapsible-block">
             <button
               type="button"

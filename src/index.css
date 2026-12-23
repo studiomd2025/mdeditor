@@ -2391,6 +2391,37 @@ h4,
   }
 }
 
+@media (max-width: 720px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .topbar-left {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .brand {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mode-switcher {
+    flex-shrink: 0;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 640px) {
   .btn-label-md,
   .btn-label-sm {
