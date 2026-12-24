@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Lock, Unlock } from 'lucide-react';
 import { exportFullResolutionBlob, WebGLPhotoRenderer } from '../engine/webglRenderer';
-import { AppMode, BatchPhotoItem, EditAdjustments, ExportOptions, ScaleMode } from '../types/editor';
+import { AppMode, BatchPhotoItem, EditAdjustments, ExportOptions, ResampleMode, ScaleMode } from '../types/editor';
 import {
   computeTargetDimensions,
   getScaleActionLabel,
@@ -24,7 +24,7 @@ export const ScalePage: React.FC<ScalePageProps> = ({
   const srcH = activeItem?.height ?? 1200;
 
   const [scaleMode, setScaleMode] = useState<ScaleMode>('enhance');
-  const [resampleMode, setResampleMode] = useState<'crisp' | 'smooth'>('crisp');
+  const [resampleMode, setResampleMode] = useState<ResampleMode>('bicubic');
   const [selectedPreset, setSelectedPreset] = useState<string>('2k');
   const [targetW, setTargetW] = useState<number>(() => computeTargetDimensions(srcW, srcH, 2048).width);
   const [targetH, setTargetH] = useState<number>(() => computeTargetDimensions(srcW, srcH, 2048).height);
@@ -110,12 +110,16 @@ export const ScalePage: React.FC<ScalePageProps> = ({
       renderer.render(effAdj, { bypass: false, splitX: 0, targetWidth: gw, targetHeight: gh });
       renderer.dispose();
 
+      const smoothingQuality: ImageSmoothingQuality =
+        resampleMode === 'bilinear' ? 'low' : resampleMode === 'smooth' ? 'medium' : 'high';
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = scaleMode === 'pure-resize' ? 'low' : 'high';
+      ctx.imageSmoothingQuality = smoothingQuality;
       ctx.drawImage(glCanvas, 0, 0, pw, ph);
     } catch {
+      const smoothingQuality: ImageSmoothingQuality =
+        resampleMode === 'bilinear' ? 'low' : resampleMode === 'smooth' ? 'medium' : 'high';
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = scaleMode === 'pure-resize' ? 'low' : 'high';
+      ctx.imageSmoothingQuality = smoothingQuality;
       ctx.drawImage(activeItem.element, 0, 0, pw, ph);
     }
   }, [activeItem, adjustments, resampleMode, scaleMode, srcH, srcW, targetH, targetW]);
@@ -135,7 +139,6 @@ export const ScalePage: React.FC<ScalePageProps> = ({
 
   const actionLabel = getScaleActionLabel(srcW, srcH, targetW, targetH, scaleMode);
   const megapixels = ((targetW * targetH) / 1_000_000).toFixed(2);
-  const isUpscale = targetW * targetH > srcW * srcH;
 
   const handleSelectPreset = (id: string, longEdge: number) => {
     setSelectedPreset(id);
@@ -409,31 +412,29 @@ export const ScalePage: React.FC<ScalePageProps> = ({
             </p>
           </div>
 
-          {scaleMode === 'enhance' && isUpscale && (
-            <div>
-              <label style={{ fontSize: '10px', opacity: 0.7, display: 'block', marginBottom: 6 }}>
-                ENHANCEMENT
-              </label>
-              <div className="segmented-row">
+          <div>
+            <label style={{ fontSize: '10px', opacity: 0.7, display: 'block', marginBottom: 6 }}>
+              INTERPOLATION / RESAMPLE
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
+              {([
+                { id: 'bilinear', label: 'Bilinear' },
+                { id: 'bicubic', label: 'Bicubic' },
+                { id: 'crisp', label: 'Crisp' },
+                { id: 'smooth', label: 'Smooth' },
+              ] as { id: ResampleMode; label: string }[]).map((m) => (
                 <button
+                  key={m.id}
                   type="button"
-                  className={`seg-btn ${resampleMode === 'crisp' ? 'is-active' : ''}`}
-                  style={{ borderRadius: 0, fontSize: '10px' }}
-                  onClick={() => setResampleMode('crisp')}
+                  className={`seg-btn ${resampleMode === m.id ? 'is-active' : ''}`}
+                  style={{ borderRadius: 0, fontSize: '10px', padding: '6px 2px', minWidth: 0 }}
+                  onClick={() => setResampleMode(m.id)}
                 >
-                  Crisp (Edge Enhance)
+                  {m.label}
                 </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${resampleMode === 'smooth' ? 'is-active' : ''}`}
-                  style={{ borderRadius: 0, fontSize: '10px' }}
-                  onClick={() => setResampleMode('smooth')}
-                >
-                  Smooth
-                </button>
-              </div>
+              ))}
             </div>
-          )}
+          </div>
 
           {/* Resolution Presets */}
           <div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Download, Lock, Unlock, X } from 'lucide-react';
-import { ExportOptions, ImageMetadata, ScaleMode } from '../types/editor';
+import { ExportOptions, ImageMetadata, ResampleMode, ScaleMode } from '../types/editor';
 import {
   computeTargetDimensions,
   getScaleActionLabel,
@@ -31,7 +31,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [format, setFormat] = useState<'image/jpeg' | 'image/png'>('image/jpeg');
   const [quality, setQuality] = useState(92);
   const [scaleMode, setScaleMode] = useState<ScaleMode>('enhance');
-  const [resampleMode, setResampleMode] = useState<'smooth' | 'crisp'>('crisp');
+  const [resampleMode, setResampleMode] = useState<ResampleMode>('bicubic');
   const [selectedPreset, setSelectedPreset] = useState<string>('orig');
   const [targetW, setTargetW] = useState(1600);
   const [targetH, setTargetH] = useState(1200);
@@ -53,7 +53,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const srcH = imageMeta.height;
   const actionLabel = getScaleActionLabel(srcW, srcH, targetW, targetH, scaleMode);
   const megapixels = ((targetW * targetH) / 1_000_000).toFixed(2);
-  const isUpscale = targetW * targetH > srcW * srcH;
 
   const handleSelectPreset = (id: string, longEdge: number) => {
     setSelectedPreset(id);
@@ -270,31 +269,29 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
             </div>
 
-            {scaleMode === 'enhance' && isUpscale && (
-              <div style={{ marginTop: '10px' }}>
-                <span style={{ display: 'block', fontSize: '10px', opacity: 0.7, marginBottom: '4px' }}>
-                  ENHANCEMENT
-                </span>
-                <div className="segmented-row">
+            <div style={{ marginTop: '10px' }}>
+              <span style={{ display: 'block', fontSize: '10px', opacity: 0.7, marginBottom: '4px' }}>
+                INTERPOLATION / RESAMPLE
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '4px' }}>
+                {([
+                  { id: 'bilinear', label: 'Bilinear' },
+                  { id: 'bicubic', label: 'Bicubic' },
+                  { id: 'crisp', label: 'Crisp' },
+                  { id: 'smooth', label: 'Smooth' },
+                ] as { id: ResampleMode; label: string }[]).map((m) => (
                   <button
+                    key={m.id}
                     type="button"
-                    className={`seg-btn ${resampleMode === 'crisp' ? 'is-active' : ''}`}
-                    style={{ borderRadius: 0 }}
-                    onClick={() => setResampleMode('crisp')}
+                    className={`seg-btn ${resampleMode === m.id ? 'is-active' : ''}`}
+                    style={{ borderRadius: 0, fontSize: '10px', padding: '6px 2px', minWidth: 0 }}
+                    onClick={() => setResampleMode(m.id)}
                   >
-                    Crisp (Edge Enhance)
+                    {m.label}
                   </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${resampleMode === 'smooth' ? 'is-active' : ''}`}
-                    style={{ borderRadius: 0 }}
-                    onClick={() => setResampleMode('smooth')}
-                  >
-                    Smooth
-                  </button>
-                </div>
+                ))}
               </div>
-            )}
+            </div>
 
             <p className="field-note">
               {mode === 'zip' ? (

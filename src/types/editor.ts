@@ -131,6 +131,8 @@ export type AppMode = 'edit' | 'grid' | 'scale';
 
 export type ScaleMode = 'enhance' | 'pure-resize';
 
+export type ResampleMode = 'bilinear' | 'bicubic' | 'crisp' | 'smooth';
+
 export interface ExportOptions {
   format: 'image/jpeg' | 'image/png';
   quality: number; // 0.1 to 1.0 for JPEG
@@ -138,7 +140,7 @@ export interface ExportOptions {
   targetWidth?: number;
   targetHeight?: number;
   scaleMode?: ScaleMode;
-  resampleMode?: 'smooth' | 'crisp';
+  resampleMode?: ResampleMode;
 }
 
 export interface ImageMetadata {

@@ -427,10 +427,13 @@ export async function exportFullResolutionBlob(
   const outHeight = Math.max(1, Math.round(rawH * clampFactor));
 
   const scaleMode = exportOptions.scaleMode ?? 'enhance';
+  const resampleMode = exportOptions.resampleMode ?? 'bicubic';
+  const smoothingQuality: ImageSmoothingQuality =
+    resampleMode === 'bilinear' ? 'low' : resampleMode === 'smooth' ? 'medium' : 'high';
   const effectiveScale = Math.max(outWidth / Math.max(1, naturalWidth), outHeight / Math.max(1, naturalHeight));
   const isUpscale = effectiveScale > 1.01;
 
-  // Pure Resize mode: render at original native resolution first, then resize cleanly/softly without sharpening
+  // Pure Resize mode: render at original native resolution first, then resize without sharpening
   if (scaleMode === 'pure-resize') {
     const nativeCanvas = document.createElement('canvas');
     nativeCanvas.width = naturalWidth;
@@ -451,7 +454,7 @@ export async function exportFullResolutionBlob(
       const rctx = resized.getContext('2d');
       if (rctx) {
         rctx.imageSmoothingEnabled = true;
-        rctx.imageSmoothingQuality = 'low'; // intentionally un-enhanced / classic 2003 soft scale
+        rctx.imageSmoothingQuality = smoothingQuality;
         rctx.drawImage(nativeCanvas, 0, 0, outWidth, outHeight);
       }
 
@@ -472,7 +475,7 @@ export async function exportFullResolutionBlob(
 
   // Enhanced Upscale / Downscale mode
   const effectiveAdjustments: EditAdjustments =
-    isUpscale && exportOptions.resampleMode !== 'smooth'
+    isUpscale && resampleMode === 'crisp'
       ? {
           ...adjustments,
           sharpen: Math.min(100, adjustments.sharpen + 22),
